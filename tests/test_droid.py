@@ -57,6 +57,57 @@ def kit(tmp_path):
     return str(hd) + "::parts/MAT/Hull.MAT"
 
 
+def test_red_pair_isolation(tmp_path, kit):
+    assets = droid_parts(kit)
+    mask = next(p["mask"] for p in assets["parts"] if p["name"] == "hull.mat")
+    review = archives.write_archive(
+        tmp_path / "my review.gob",
+        {
+            "parts/mat/hullcolor.mat": archives.read_bytes(mask),
+            "misc/cmp/preview.cmp": archives.read_bytes(assets["workshop"]),
+            "parts/mat/hull.mat": archives.read_bytes(kit),
+            "misc/textures.cmp": archives.read_bytes(assets["palette"]),
+        },
+    )
+    for filename in ("hull.mat", "hullcolor.mat", "textures.cmp", "preview.cmp"):
+        (tmp_path / filename).write_bytes(b"unrelated loose override")
+    package = str(review.resolve())
+    data = droid_parts(package)
+    assert data["pairs"] == 1 and not data["shadowed"]
+    assert data["review_scene"] == package + "::misc/cmp/preview.cmp"
+    assert data["workshop"] is None
+    row = data["parts"][0]
+    for ref in (row["source"], row["mask"], package):
+        doc = droid.load_part(ref)
+        assert doc.name == "hull.mat"
+        assert doc.counts == {96: 2, 31: 1, 17: 1}
+        assert all(v["source"].startswith(package + "::") for v in doc.inputs.values())
+        assert doc.inputs["scene"]["source"] == data["review_scene"]
+    override = droid.load_part(package, scene=data["palette"])
+    assert override.inputs["scene"]["source"] == data["palette"]
+    with pytest.raises(ValueError, match="workshop2"):
+        droid.load_part(package, scene="workshop")
+    with pytest.raises(ValueError, match="mask"):
+        droid.load_part(row["mask"], mask=mask)
+    with pytest.raises(ValueError):
+        droid.load_part(str(tmp_path / "dwHD.gob"))
+
+
+def test_incomplete_review_keeps_missing_inputs_missing(tmp_path, kit):
+    base = archives.read_bytes(kit)
+    review = archives.write_archive(
+        tmp_path / "missing.gob",
+        {
+            "parts/mat/hull.mat": base,
+            "misc/cmp/preview.cmp": archives.read_bytes(droid_parts(kit)["palette"]),
+        },
+    )
+    data = droid_parts(str(review), include_plain=True)
+    assert (data["pairs"], data["plain"], data["palette"]) == (0, 1, None)
+    with pytest.raises(ValueError, match="textures.cmp"):
+        droid.load_part(data["parts"][0]["source"])
+
+
 def test_case_and_model(tmp_path, kit):
     data = droid_parts(str(tmp_path))
     assert (data["pairs"], data["matches"], data["plain"]) == (2, 2, 1)

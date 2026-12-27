@@ -49,6 +49,16 @@ async def drive(root):
             return r.structured_content
 
         assert (await call("update_status"))["current"]
+        for project, target in (
+            ("ijim", "indy"),
+            ("jkdf2", "jk"),
+            ("droidworks", "droid"),
+        ):
+            result = await call("inspect", source=out, profile=project)
+            assert (
+                result["check"]
+                == (await call("inspect", source=out, profile=target))["check"]
+            )
         assert (await call("inspect", source=out))["jk16_upload"]["totals"]["lost"] == 0
         mask = await client.call_tool(
             "prism_view", {"source": out, "channel": "jk16-alpha"}
@@ -67,6 +77,33 @@ async def drive(root):
             base64.b64decode(direct.content[0].data)
             == (painted / "painted/0001.png").read_bytes()
         )
+        review = str(root / "review.gob")
+        await call(
+            "pack",
+            output=review,
+            members={
+                k: str(painted / k)
+                for k in (
+                    "parts/mat/iris.mat",
+                    "parts/mat/iriscolor.mat",
+                    "misc/textures.cmp",
+                )
+            },
+        )
+        reopened = await client.call_tool(
+            "prism_droid_view", {"source": review, "cel": 1}
+        )
+        assert (
+            not reopened.is_error and reopened.content[0].data == direct.content[0].data
+        )
+        inventory = await call("droid_parts", source=review)
+        request = await call(
+            "droid_paint",
+            source=inventory["parts"][0]["mask"],
+            output=str(root / "next"),
+            dry_run=True,
+        )
+        assert request["painted_sha256"] == paint["painted_sha256"]
         disc = root / "example.iso"
         disc.write_bytes(disc_bytes(b"ROOM.CND", level()))
         room = str(disc) + "::RESOURCE/ROOM.CND"

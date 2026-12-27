@@ -43,6 +43,27 @@ def _loose(root):
                         yield from (item for item in sub.iterdir() if item.is_file())
 
 
+def review_layout(names):
+    """Recognize a bounded RED review by its complete member layout."""
+    if not 2 <= len(names) <= 4:
+        return False
+    entries = {n.replace("\\", "/").casefold() for n in names}
+    palettes = entries & {"misc/cmp/preview.cmp", "misc/textures.cmp"}
+    mats = entries - palettes
+    if not palettes or not 1 <= len(mats) <= 2:
+        return False
+    if len(mats) == 1:
+        return bool(
+            re.fullmatch(
+                r"(?:parts/mat|mission/(?:3do/)?mat)/[^/]+\.mat", next(iter(mats))
+            )
+        )
+    return any(
+        re.fullmatch(r"parts/mat/[^/]+\.mat", n) and n[:-4] + _COLORS in mats
+        for n in mats
+    )
+
+
 class Catalog:
     """Keep full references and diagnostics for basename-level resolution."""
 
@@ -66,7 +87,17 @@ class Catalog:
                     raise ValueError("Too many assets. Select a smaller parts library.")
                 files[key].append((rank, str(ref)))
 
-        if p.suffix.casefold() == ".iso":
+        # Keep a review self-contained even beside an installed game or an
+        # unpacked override. Ordinary retail archives still work as a set.
+        self.review = False
+        selected = None
+        if p.is_file() and p.suffix.casefold() == ".gob":
+            selected = archives.list_members(p, all_files=True)
+            self.review = review_layout(selected)
+        if self.review:
+            for name in selected:
+                add(f"{p}::{name}", 0)
+        elif p.suffix.casefold() == ".iso":
             with archives.open_archive(p) as disc:
                 for name in disc.names():
                     first, sep, _ = name.partition("::")
@@ -75,13 +106,18 @@ class Catalog:
                         add(f"{p}::{name}", 0)
                     elif leaf in _GOBS:
                         add(f"{p}::{name}", 2 + _GOBS.index(leaf))
-        for entry in () if p.suffix.casefold() == ".iso" else _loose(root):
+        isolated = self.review or p.suffix.casefold() == ".iso"
+        for entry in () if isolated else _loose(root):
             key = entry.name.casefold()
             if key in _GOBS or (entry == p and key.endswith(".gob")):
                 rank = 2 + _GOBS.index(key) if key in _GOBS else 1
-                with archives.open_archive(entry) as library:
-                    for name in library.names(all_files=True):
-                        add(f"{entry}::{name}", rank)
+                names = (
+                    selected
+                    if entry == p
+                    else archives.list_members(entry, all_files=True)
+                )
+                for name in names:
+                    add(f"{entry}::{name}", rank)
             else:
                 add(entry, 0)
         # A selected MAT is explicit, even when an overlay shadows its name.
@@ -139,6 +175,7 @@ def droid_parts(
             "plain": 0,
             "palette": None,
             "workshop": None,
+            "review_scene": None,
             "orphans": [],
             "ambiguous": {},
             "shadowed": {},
@@ -171,6 +208,7 @@ def droid_parts(
     return {
         "palette": refs.get("textures.cmp"),
         "workshop": refs.get("workshop2.cmp"),
+        "review_scene": refs.get("preview.cmp") if lib.review else None,
         "pairs": len(paired),
         "plain": len(bases) - len(paired),
         "orphans": [
@@ -362,8 +400,33 @@ def load_part(source, mask=None, palette=None, labels=None, scene=None):
             )
         return _sample(source)
     name = basename(source)
+    lib = None
+    if name.casefold().endswith(".gob") and "::" not in str(source):
+        lib = Catalog(source)
+        pairs = [
+            k
+            for k in lib.refs
+            if k.endswith(".mat")
+            and not k.endswith(_COLORS)
+            and k[:-4] + _COLORS in lib.refs
+        ]
+        if not lib.review or len(pairs) != 1:
+            raise ValueError(
+                "Choose one part from droid-parts or a paired RED review GOB."
+            )
+        source = lib.refs[pairs[0]]
+        name = basename(source)
+    if name.casefold().endswith(_COLORS):
+        if mask:
+            raise ValueError("Supply the COLOR mask once or choose a base MAT.")
+        lib = Catalog(source)
+        mask = source
+        source = lib.resolve(name[: -len(_COLORS)] + ".mat")
+        if not source:
+            raise ValueError("The selected COLOR mask has no matching base MAT.")
+        name = basename(source)
     if not name.lower().endswith(".mat") or name.lower().endswith(_COLORS):
-        raise ValueError("Choose the base MAT, without the COLOR suffix.")
+        raise ValueError("Choose a matching base MAT.")
     if re.fullmatch(
         r"(?:con|prn|aux|nul|com[0-9]|lpt[0-9])", name.split(".")[0], re.IGNORECASE
     ):
@@ -374,9 +437,11 @@ def load_part(source, mask=None, palette=None, labels=None, scene=None):
         raise ValueError(
             "Use a workshop part name with a short ASCII stem (up to 22 characters)."
         )
-    if not mask or not palette or scene == "workshop":
-        lib = Catalog(source)
+    if not mask or not palette or scene == "workshop" or lib is not None:
+        lib = lib or Catalog(source)
         mask = mask or lib.resolve(name[:-4] + _COLORS)
+        if lib.review and not scene:
+            scene = lib.resolve("preview.cmp")
         palette = palette or lib.resolve("textures.cmp")
         if scene == "workshop":
             scene = lib.resolve("workshop2.cmp")
@@ -525,7 +590,7 @@ def droid_paint(
     flatten: bool = False,
     dry_run: bool = False,
 ) -> dict:
-    """Repaint a DroidWorks part (or sample:iris) in a fresh directory. Map original mask IDs to indices with edits. Optional L/P PNG labels replace the mask. Scene is a display CMP or 'workshop'. Flatten adds a standalone MAT."""
+    """Repaint a DroidWorks base, COLOR mask, RED review GOB or sample:iris in a fresh directory. Map original mask IDs to indices with edits. Optional L/P PNG labels replace the mask. Scene is a display CMP or 'workshop'. Flatten adds a standalone MAT."""
     part = load_part(source, mask, palette, labels, scene)
     return part.paint(edits).export(
         output, light=light, flatten=flatten, dry_run=dry_run

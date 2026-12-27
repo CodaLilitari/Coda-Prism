@@ -29,6 +29,14 @@ Check `adaptation` in the result. If it has a value, Prism has kept the source i
 
 Prism writes a standalone `sith_exchange.py` into the kit. Generating a kit through the CLI or the `prism_handoff` MCP tool never starts another program. Run the Python script from a kit you generated yourself. Use the local paths of verified tools and a fresh background process. Keep exchange folders out of distributed game mods. They contain Python code, receipts and possibly original game files.
 
+## Start with RED's Material Picker
+
+Choose **Prism…** on the material and check the displayed source and hashes. **Save and open…** passes a copy to the studio. **Save GOB…** keeps it for later. Opening the GOB never modifies the level. Keep any exported overrides separate until you have checked them in the project.
+
+For a [DroidWorks part](droidworks.md#review-a-part-from-red), RED can send a base, mask, paint palette and display palette together. Prism recognizes a small review GOB by the exact mission or parts layout and keeps its lookup separate from neighboring game files. In a full game library the usual loose override and archive precedence still applies.
+
+CLI, JSON Lines and MCP accept the project names `jkdf2`, `ijim` and `droidworks`. Their canonical profiles are `jk`, `indy` and `droid`. `mots` is unchanged. Use `prism profiles` for formats, limits and aliases. The studio lists each game once.
+
 ## Check with RED
 
 ~~~powershell

@@ -35,6 +35,8 @@ Windows binaries are unsigned. The Mac app has an ad hoc signature and has not b
 
 ## Choose a target
 
+From RED, [open a review GOB](docs/interop.md#start-with-reds-material-picker) to inspect the material and its palette. The current source also accepts `jkdf2`, `ijim` and `droidworks` as command-line, JSON and MCP aliases for `jk`, `indy` and `droid`.
+
 These are authoring presets. Inspectors can read files outside them. A passing preflight covers file rules. See [measured compatibility](docs/verification.md) for the separate runtime and source-data checks.
 
 | Profile | Intended use | Longest side | Stored levels including base |

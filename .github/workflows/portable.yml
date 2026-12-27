@@ -5,7 +5,7 @@ on:
       platform:
         description: Native platform to test
         type: choice
-        options: [all, windows-x64, windows-arm64, linux-x64, linux-arm64, macos-x64, macos-arm64]
+        options: [all, windows-linux, windows-x64, windows-arm64, linux-x64, linux-arm64, macos-x64, macos-arm64]
         default: all
       apple_runner:
         description: Standard Apple silicon runner image
@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: ${{ inputs.platform == 'all' && fromJSON('["windows-x64","windows-arm64","linux-x64","linux-arm64","macos-x64","macos-arm64"]') || fromJSON(format('["{0}"]', inputs.platform)) }}
+        target: ${{ inputs.platform == 'all' && fromJSON('["windows-x64","windows-arm64","linux-x64","linux-arm64","macos-x64","macos-arm64"]') || inputs.platform == 'windows-linux' && fromJSON('["windows-x64","windows-arm64","linux-x64","linux-arm64"]') || fromJSON(format('["{0}"]', inputs.platform)) }}
     runs-on: ${{ matrix.target == 'macos-arm64' && inputs.apple_runner || fromJSON('{"windows-x64":"windows-2025","windows-arm64":"windows-11-arm","linux-x64":"ubuntu-24.04","linux-arm64":"ubuntu-24.04-arm","macos-x64":"macos-15-intel"}')[matrix.target] }}
     timeout-minutes: 35
     env:

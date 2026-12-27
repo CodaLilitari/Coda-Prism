@@ -528,6 +528,38 @@ def test_explicit_replacement_backups(studio, tmp_path, monkeypatch):
     assert dest.read_bytes() == changed and backup.read_bytes() == b"keep this"
 
 
+def test_red_droid_review_in_studio(studio, tmp_path):
+    from prism import archives, droid
+    from prism.droid_ui import DroidDesk
+
+    doc = droid.load_part("sample:iris")
+    kit = archives.write_archive(
+        tmp_path / "color review.gob",
+        {
+            "parts/mat/iriscolor.mat": doc.variant.to_bytes(),
+            "misc/cmp/preview.cmp": doc.scene.to_bytes(),
+            "parts/mat/iris.mat": doc.base.to_bytes(),
+            "misc/textures.cmp": doc.palette.to_bytes(),
+        },
+    )
+    studio.preferences.keep_output.setChecked(False)
+    studio.open_paths([str(kit)])
+    assert studio.ref.endswith("::parts/mat/iriscolor.mat")
+    assert not studio.browser.guessing
+    wait(lambda: studio.output)
+    assert studio.profiles.currentData() == "droid"
+    assert studio.pal_ref.endswith("::misc/cmp/preview.cmp")
+    desk = hidden(DroidDesk(studio))
+    try:
+        wait(lambda: not desk.busy)
+        assert desk.part and desk.part.name == "iris.mat"
+        assert desk.part.inputs["scene"]["source"] == studio.pal_ref
+        assert desk.part.inputs["palette"]["source"].endswith("::misc/textures.cmp")
+        assert desk.part.inputs["mask"]["source"] == studio.ref
+    finally:
+        desk.close()
+
+
 def test_droid_picker_and_export(studio, tmp_path, monkeypatch):
     from PySide6.QtCore import QPoint
     from PySide6.QtTest import QTest

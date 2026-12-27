@@ -317,7 +317,7 @@ def apply_bytes(
     overwrite=False,
     cnd_only=False,
 ):
-    core.profile(profile)
+    profile = core.profile_name(profile)
     path = Path(output)
     with archives.open_archive(source) as lib:
         ext = ".cnd" if lib._level else Path(source).suffix.lower()

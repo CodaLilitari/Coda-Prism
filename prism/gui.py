@@ -43,7 +43,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import archives, codec, jk16
+from . import archives, codec, droid, jk16
 from . import operations as ops
 from .browser_ui import Browser, Preferences, desktop_save
 from .color_ui import ColorDesk
@@ -186,6 +186,7 @@ class Studio(QMainWindow):
         self.collection = []
         self.library_path = None
         self.indy_library = False
+        self.droid_review = False
         self.images = []
         self.history = []
         self.revision = 0
@@ -692,10 +693,11 @@ class Studio(QMainWindow):
         if self.allow_change():
             self.set_collection(None, list(range(len(STUDIES))), "Studio studies")
 
-    def set_collection(self, src, items, title):
+    def set_collection(self, src, items, title, *, droid_review=False):
         self.library_timer.stop()
         self.library_path = src
         self.collection = items
+        self.droid_review = droid_review
         self.indy_library = any(".cnd::" in str(ref).lower() for ref in items)
         self.search.clear()
         self.files.blockSignals(True)
@@ -738,10 +740,15 @@ class Studio(QMainWindow):
                 return
             if not self.allow_change():
                 return
+            review = False
             if Path(path).is_dir():
                 names = [str(p) for p in sorted(Path(path).iterdir()) if p.is_file()]
             elif path.lower().endswith(ARCHIVES):
-                names = [path + "::" + s for s in archives.list_members(path)]
+                with archives.open_archive(path) as library:
+                    members = library.names()
+                    if path.lower().endswith(".gob") and len(members) <= 4:
+                        review = droid.review_layout(library.names(all_files=True))
+                names = [path + "::" + s for s in members]
             else:
                 names = [str(p) for p in paths]
             palette_refs = [s for s in names if s.lower().endswith(PALETTES)]
@@ -766,8 +773,20 @@ class Studio(QMainWindow):
             if palette_refs:
                 for ref in palette_refs:
                     self.add_palette(ref)
+                preview = next(
+                    (
+                        r
+                        for r in palette_refs
+                        if review
+                        and r.lower()
+                        .replace("\\", "/")
+                        .endswith("::misc/cmp/preview.cmp")
+                    ),
+                    None,
+                )
                 self.load_palette(
-                    next(
+                    preview
+                    or next(
                         (
                             r
                             for r in palette_refs
@@ -792,6 +811,7 @@ class Studio(QMainWindow):
                         Path(path).name
                         if Path(path).is_dir() or path.lower().endswith(ARCHIVES)
                         else "Opened files",
+                        droid_review=review,
                     )
                     self.preferences.record(path)
                 except Exception:
@@ -927,7 +947,7 @@ class Studio(QMainWindow):
                     select(self.profiles, "indy")
                 elif any(n.endswith(".lab") for n in containers):
                     select(self.profiles, "grim")
-                elif any(
+                elif self.droid_review or any(
                     n.rsplit("/", 1)[-1] in ("dwcd.gob", "dwhd.gob", "dwmin.gob")
                     for n in containers
                 ):

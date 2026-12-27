@@ -400,7 +400,7 @@ class DroidDesk(Workbench):
             "source": entry["source"],
             "mask": entry["mask"],
             "palette": self.catalog["palette"],
-            "scene": self.catalog["workshop"],
+            "scene": self.catalog["review_scene"] or self.catalog["workshop"],
         }
         self.open_part(settings, item)
 

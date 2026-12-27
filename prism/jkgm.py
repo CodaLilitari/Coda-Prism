@@ -1056,7 +1056,7 @@ def _fallback(
         )
     mat, _, check = encode(frames, Options(profile=profile, format=format), pal)
     return mat.to_bytes(), {
-        "profile": profile,
+        "profile": check["profile"],
         "format": mat.format,
         "cels": len(frames),
         "matches": report["matches"],

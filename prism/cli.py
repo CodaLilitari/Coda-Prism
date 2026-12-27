@@ -72,6 +72,11 @@ def parser():
                 args.update(type=t)
             if not required:
                 args.update(default=param.default, help=f"Default: {param.default}")
+            if k == "profile":
+                args["help"] = (
+                    f"Target profile (default {param.default}). RED names jkdf2, "
+                    "ijim and droidworks are also accepted. See prism profiles."
+                )
             c.add_argument(k if required else "--" + k.replace("_", "-"), **args)
     return p
 

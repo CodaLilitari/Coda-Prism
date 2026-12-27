@@ -26,6 +26,38 @@ def files(tmp_path):
     return src, pal, str(tmp_path / "panel.mat")
 
 
+@pytest.mark.parametrize(
+    "alias,target,fmt",
+    [
+        ("jkdf2", "jk", "rgb5551"),
+        ("DroidWorks", "droid", "indexed"),
+        ("ijim", "indy", "rgba5551"),
+    ],
+)
+def test_red_project_profile(alias, target, fmt, files, capsys):
+    from prism.cli import main, respond
+
+    src, pal, out = files
+    assert alias.lower() not in PROFILES
+    expected = ops.convert(
+        [src], out, profile=target, format=fmt, palette=pal, dry_run=True
+    )
+    assert (
+        main(
+            ["convert", src, out, "--profile", alias, "--format", fmt, "--palette", pal]
+        )
+        == 0
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["sha256"] == expected["sha256"]
+    assert ops.inspect(out, alias)["check"] == ops.inspect(out, target)["check"]
+    audit = respond(
+        {"op": "audit", "args": {"source": str(Path(out).parent), "profile": alias}}
+    )
+    assert audit["ok"] and audit["result"]["passed"] == 1
+    assert audit["result"]["profile"] == target
+
+
 @pytest.mark.parametrize("target", PROFILES)
 def test_profile(target, files):
     src, pal, out = files

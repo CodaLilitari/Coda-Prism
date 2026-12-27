@@ -20,6 +20,19 @@ prism droid-paint sample:iris iris-kit --edits '{"246":253}' --flatten
 prism inspect iris-kit/standalone/iris.mat --profile droid
 ~~~
 
+## Review a part from RED
+
+In RED's Material Picker select a base or its COLOR mask, then **Prism…**. Save a new GOB. Open it in Prism and choose **Tools → DroidWorks paint…**. Check **Inputs…**. The paint calculation reads `misc/textures.cmp`. The scene uses `misc/cmp/preview.cmp` when supplied. The studio keeps those roles separate even with automatic CMP suggestions enabled.
+
+A compact GOB with just a part or matching pair under `parts/mat/` and one or both review palettes stays isolated. Opening that GOB ignores adjacent archives and loose files, including similarly named masks. If a palette or mask is missing, supply it explicitly. Selecting a game directory instead uses the full overlay rules. A single mission or model MAT in `mission/mat/` or `mission/3do/mat/` with its preview palette also selects the DroidWorks profile unless you pinned output settings.
+
+~~~sh
+prism droid-parts review.gob
+prism droid-paint review.gob next-part --dry-run
+~~~
+
+For a paired review the painter also accepts either MAT member directly. Inspect `inputs` and `regions` in the plan before choosing `--edits`. In MCP use `prism_droid_view` to see the result in memory. Save a new kit when the colors and source hashes agree.
+
 ## Work with your game
 
 Select the ISO, the folder containing the game GOBs, a specific GOB, a base MAT or a part model. You can also paste a reference such as `DroidWorks.iso::dwHD.gob::parts/mat/1pwrtso1.mat` into the source field. **Find parts** resolves the pairs. **Inputs…** lets you specify the base, mask, labels and palettes independently.

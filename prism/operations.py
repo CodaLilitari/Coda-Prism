@@ -15,6 +15,7 @@ from . import archives, bitmap_set, codec, interop, jk16
 from .cmp_tools import average_fill, edit_palette
 from .colormaps import describe, fill, light_audit, ramp, remap, tint
 from .core import (
+    PROFILE_ALIASES,
     PROFILES,
     Options,
     check,
@@ -26,6 +27,7 @@ from .core import (
     new_directory,
     palette_for,
     png,
+    profile_name,
     save_bytes,
 )
 from .darkforces import BM, PALETTES, bm_import, read_bm
@@ -54,7 +56,13 @@ from .zone import zone, zone_bake
 
 def profiles() -> dict:
     """Return the supported target policies and encoder settings."""
-    return {k: asdict(v) for k, v in PROFILES.items()}
+    return {
+        k: {
+            **asdict(v),
+            "aliases": [a for a, key in PROFILE_ALIASES.items() if key == k],
+        }
+        for k, v in PROFILES.items()
+    }
 
 
 def inspect(source: str, profile: str = "jk") -> dict:
@@ -173,8 +181,7 @@ def audit(source: str, profile: str = "jk", search: str = "") -> dict:
             "ok": count > 0 and not issues,
         }
 
-    if profile not in PROFILES:
-        raise ValueError("Unknown target profile")
+    profile = profile_name(profile)
     if Path(source).is_dir():
         return run(
             sorted(p.name for p in Path(source).iterdir() if p.is_file()),

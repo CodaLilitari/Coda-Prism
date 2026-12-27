@@ -115,6 +115,20 @@ PROFILES = {
 }
 
 
+PROFILE_ALIASES = {"jkdf2": "jk", "droidworks": "droid", "ijim": "indy"}
+
+
+def profile_name(name: str) -> str:
+    """Use one policy, encoder and plan identity for each RED project type."""
+    key = name.lower() if isinstance(name, str) and name.isascii() else ""
+    key = PROFILE_ALIASES.get(key, key)
+    if key not in PROFILES:
+        raise ValueError(
+            f"Unknown profile {name!r}. Choose from {', '.join(PROFILES)}."
+        )
+    return key
+
+
 @dataclass(frozen=True)
 class Options:
     profile: str = "jk"
@@ -131,13 +145,12 @@ class Options:
     diffusion: bool = False
     black: bool = False
 
+    def __post_init__(self):
+        object.__setattr__(self, "profile", profile_name(self.profile))
+
 
 def profile(name):
-    if name not in PROFILES:
-        raise ValueError(
-            f"Unknown profile {name!r}. Choose from {', '.join(PROFILES)}."
-        )
-    return PROFILES[name]
+    return PROFILES[profile_name(name)]
 
 
 def digest(data):
@@ -251,7 +264,8 @@ def decode_all(mat, palette=None):
 
 
 def check(mat, name="jk"):
-    cfg = profile(name)
+    name = profile_name(name)
+    cfg = PROFILES[name]
     errors, warnings = [], []
     if mat.version != 50:
         errors.append(f"Expected MAT version 50, found {mat.version}")
