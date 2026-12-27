@@ -528,6 +528,38 @@ def test_explicit_replacement_backups(studio, tmp_path, monkeypatch):
     assert dest.read_bytes() == changed and backup.read_bytes() == b"keep this"
 
 
+@pytest.mark.parametrize(
+    "wire,key",
+    [("jkdf2", "jk"), ("ijim", "indy"), ("mots", "mots"), ("droidworks", "droid")],
+)
+def test_red_profile_is_bound_to_review(studio, tmp_path, wire, key):
+    from prism import archives, droid
+
+    original = (
+        droid.load_part("sample:iris").base.to_bytes()
+        if key == "droid"
+        else (tmp_path / "skin.mat").read_bytes()
+    )
+    dest = tmp_path / "generic.gob"
+    tag = "misc/prism/profile.txt"
+    archives.write_archive(
+        dest, {"3do/mat/generic.mat": original, tag: (wire + "\n").encode()}
+    )
+    result = ops.browse(str(dest))
+    assert result["review_profile"] == key and result["total"] == 1
+    studio.preferences.keep_output.setChecked(False)
+    studio.open_paths([str(dest)])
+    assert studio.profiles.currentData() == key
+    assert studio.original.to_bytes() == original
+    studio.examples()
+    assert not studio.review_profile
+    for idx, bad in enumerate((b"custom\n", b"../x\n", b"ijim\nextra", b"i" * 4096)):
+        extra = archives.write_archive(
+            tmp_path / f"other-{idx}.gob", {"mat/x.mat": original, tag: bad}
+        )
+        assert not ops.browse(str(extra)).get("review_profile")
+
+
 def test_red_droid_review_in_studio(studio, tmp_path):
     from prism import archives, droid
     from prism.droid_ui import DroidDesk

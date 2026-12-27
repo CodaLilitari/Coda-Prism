@@ -35,6 +35,8 @@ Choose **Prism…** on the material and check the displayed source and hashes. *
 
 For a [DroidWorks part](droidworks.md#review-a-part-from-red), RED can send a base, mask, paint palette and display palette together. Prism recognizes a small review GOB by the exact mission or parts layout and keeps its lookup separate from neighboring game files. In a full game library the usual loose override and archive precedence still applies.
 
+A tagged RED review has a short `misc/prism/profile.txt` member. Prism reads exactly four possible values, each followed by LF. It reports `review_profile` through `browse` and selects the corresponding studio preset unless you pinned output settings. Use `--all-files` to include the identifier in the member list. Unknown or oversized identifiers have no effect. A format outside a preset can still require **Custom**. Older review GOBs can be opened manually.
+
 CLI, JSON Lines and MCP accept the project names `jkdf2`, `ijim` and `droidworks`. Their canonical profiles are `jk`, `indy` and `droid`. `mots` is unchanged. Use `prism profiles` for formats, limits and aliases. The studio lists each game once.
 
 ## Check with RED

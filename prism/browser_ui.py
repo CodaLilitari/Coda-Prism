@@ -282,7 +282,7 @@ class Browser(QObject):
         w = self.studio
         if (
             self.closed
-            or w.droid_review
+            or w.review_profile
             or not w.auto_cmp.isChecked()
             or w.edited
             or not w.original
@@ -318,7 +318,7 @@ class Browser(QObject):
             or revision != w.revision
             or w.edited
             or w.changed
-            or w.droid_review
+            or w.review_profile
             or not w.auto_cmp.isChecked()
         ):
             return

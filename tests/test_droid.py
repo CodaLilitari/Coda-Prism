@@ -98,6 +98,7 @@ def test_incomplete_review_keeps_missing_inputs_missing(tmp_path, kit):
     review = archives.write_archive(
         tmp_path / "missing.gob",
         {
+            "misc/prism/profile.txt": b"droidworks\n",
             "parts/mat/hull.mat": base,
             "misc/cmp/preview.cmp": archives.read_bytes(droid_parts(kit)["palette"]),
         },

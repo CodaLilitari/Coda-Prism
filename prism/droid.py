@@ -92,8 +92,11 @@ class Catalog:
         self.review = False
         selected = None
         if p.is_file() and p.suffix.casefold() == ".gob":
-            selected = archives.list_members(p, all_files=True)
-            self.review = review_layout(selected)
+            with archives.open_archive(p) as library:
+                selected = library.names(all_files=True)
+                self.review = bool(
+                    interop.red_profile(library, selected)
+                ) or review_layout(selected)
         if self.review:
             for name in selected:
                 add(f"{p}::{name}", 0)

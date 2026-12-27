@@ -28,6 +28,30 @@ _TABLE = re.compile(r"(?i)^(?:world\s+)?(materials|faces|surfaces)\s+(\d+)\s*$")
 _MAX_ROWS = 50_000
 
 
+def red_profile(library, names):
+    """Read only RED's four literal game identifiers in a small review GOB."""
+    if not 2 <= len(names) <= 5:
+        return None
+    marker = "misc/prism/profile.txt"
+    paths = {n.replace("\\", "/").casefold() for n in names}
+    if marker not in paths:
+        return None
+    mats = paths - {marker, "misc/textures.cmp", "misc/cmp/preview.cmp"}
+    if not 1 <= len(mats) <= 2 or any(
+        not re.fullmatch(r"(?:3do/|mission/|mission/3do/|parts/)?mat/[^/]+\.mat", name)
+        for name in mats
+    ):
+        return None
+    if library.entry(marker).size > 11:
+        return None
+    return {
+        b"jkdf2\n": "jk",
+        b"mots\n": "mots",
+        b"ijim\n": "indy",
+        b"droidworks\n": "droid",
+    }.get(library.read(marker))
+
+
 def _take(path: str | Path, limit: int) -> bytes:
     if "::" in str(path):
         data = archives.read_bytes(path)

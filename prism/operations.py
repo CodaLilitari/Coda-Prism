@@ -129,11 +129,14 @@ def browse(
             if str(source).lower().endswith(".iso")
             else {}
         )
-        names = [
-            m
-            for m in lib.names(all_files=all_files)
-            if search.casefold() in m.casefold()
-        ]
+        members = lib.names(all_files=all_files)
+        if str(source).lower().endswith(".gob") and len(members) <= 5:
+            profile = interop.red_profile(
+                lib, members if all_files else lib.names(all_files=True)
+            )
+            if profile:
+                metadata["review_profile"] = profile
+        names = [m for m in members if search.casefold() in m.casefold()]
     return {
         **metadata,
         "source": source,
