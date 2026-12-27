@@ -6,7 +6,7 @@ import json
 import sys
 from typing import get_args, get_origin, get_type_hints
 
-from . import __version__
+from . import __version__, updates
 from .operations import COMMANDS
 
 
@@ -47,6 +47,7 @@ def parser():
         help="Serve newline-delimited JSON on standard input/output",
     )
     sub = p.add_subparsers(dest="command")
+    updates.setup_parser(sub)
     sub.add_parser("mcp", help="Start the MCP server on stdio")
     gui = sub.add_parser("gui", help="Launch the desktop studio")
     gui.add_argument("source", nargs="?")
@@ -82,6 +83,9 @@ def main(argv=None):
     if control_mode:
         return control()
     try:
+        if cmd == "update":
+            emit(updates.operate(**a))
+            return 0
         if cmd == "mcp":
             from .server import main as serve
 

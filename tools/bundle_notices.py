@@ -1,4 +1,4 @@
-"""Collect versioned build notices for the Windows portable distribution."""
+"""Collect versioned build notices for the native portable distribution."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import hashlib
 import json
 import re
 import sys
+import sysconfig
 import tempfile
 from importlib import metadata
 from pathlib import Path
@@ -79,11 +80,19 @@ def build(stage: Path, local: Path | None) -> dict:
             }
         )
 
-    store(
-        "Python/LICENSE.txt",
-        (Path(sys.base_prefix) / "LICENSE.txt").read_bytes(),
-        f"CPython {python} LICENSE.txt",
-    )
+    for root in (Path(sys.base_prefix), Path(sysconfig.get_path("stdlib"))):
+        if (root / "LICENSE.txt").is_file():
+            license_text = (root / "LICENSE.txt").read_bytes()
+            break
+    else:
+        with urlopen(
+            f"https://raw.githubusercontent.com/python/cpython/v{python}/LICENSE",
+            timeout=20,
+        ) as response:
+            license_text = response.read(256 * 1024)
+        if b"PYTHON SOFTWARE FOUNDATION LICENSE" not in license_text:
+            raise ValueError("Check Python license file")
+    store("Python/LICENSE.txt", license_text, f"CPython {python} LICENSE.txt")
     for filename, digest in TEXTS.items():
         url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/LICENSES/" + filename
         if local:
@@ -105,7 +114,7 @@ def build(stage: Path, local: Path | None) -> dict:
         paths = []
         for file in sorted(filter(is_notice, dist.files or ()), key=str):
             if ".." in file.parts or file.is_absolute():
-                raise ValueError(f"Unexpected package-relative path for {name}")
+                continue  # Only include notices installed inside the environment.
             leaf = re.sub("[^a-zA-Z0-9_.-]", "-", file.name)
             relative = f"packages/{slug}/{len(paths) + 1:03d}-{leaf}"
             store(relative, dist.locate_file(file).read_bytes(), str(file))

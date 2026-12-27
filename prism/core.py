@@ -9,7 +9,7 @@ import math
 import os
 import tempfile
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -274,6 +274,19 @@ def check(mat, name="jk"):
             and len(t.levels) > min(t.width, t.height).bit_length()
         ):
             errors.append(f"Texture {i} has levels past the short axis")
+        if name in ("openjk", "fork", "jkzone", "jk", "mots"):
+            if mat.format == "rgba1555" and not t.transparent:
+                errors.append(
+                    f"Texture {i} lacks the ARGB1555 flag. Use normalize-alpha for OpenJKDF2."
+                )
+            if mat.format == "rgb565" and t.transparent:
+                warnings.append(
+                    f"Texture {i} is keyed RGB565. OpenJKDF2 may read this as ARGB1555. Convert to rgba1555 for cutouts."
+                )
+            if t.extra_flags & 2:
+                warnings.append(
+                    f"Texture {i} has a Mat16 emissive mask. Export it to JKGM for enhanced lighting."
+                )
         if mat.bpp == 8 and t.transparent and t.key and name != "custom":
             warnings.append(
                 f"Texture {i} uses a nonzero key. Some consumers always key index zero."
@@ -349,6 +362,12 @@ def prepare(frames, opt):
 
 def encode(frames, opt, palette=None):
     cfg = profile(opt.profile)
+    requested = opt.format
+    if requested == "argb1555" or (
+        requested in ("rgb5551", "rgba5551")
+        and opt.profile in ("openjk", "fork", "jkzone")
+    ):
+        opt = replace(opt, format="rgba1555")
     images = prepare(frames, opt)
     limit = min(
         cfg.levels,
@@ -380,6 +399,10 @@ def encode(frames, opt, palette=None):
     # The preview and report describe the actual file the engine would read.
     mat = codec.read_mat(raw)
     result = check(mat, opt.profile)
+    if requested != opt.format:
+        result["warnings"].append(
+            f"{requested} resolved to rgba1555 with alpha in bit 15. Use custom rgba5551 for literal low-bit alpha."
+        )
     if not result["ok"]:
         raise ValueError(" · ".join(result["errors"]))
     if any(im.getextrema()[3][0] < 255 for im in images) and opt.format in (

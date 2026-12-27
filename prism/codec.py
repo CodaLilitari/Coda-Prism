@@ -57,6 +57,7 @@ _FORMATS = {
     "rgba4444": _layout(16, (4, 4, 4, 4), (8, 4, 0, 12)),
     "abgr1555": _layout(16, (5, 5, 5, 1), (0, 5, 10, 15)),
     "abgr4444": _layout(16, (4, 4, 4, 4), (0, 4, 8, 12)),
+    "rgba4444low": _layout(16, (4, 4, 4, 4), (12, 8, 4, 0)),
     "rgba5551": _layout(16, (5, 5, 5, 1), (11, 6, 1, 0)),
     "rgb24": _layout(24, (8, 8, 8, 0), (16, 8, 0, 0)),
     "rgba32": _layout(32, (8, 8, 8, 8), (16, 8, 0, 24)),
@@ -397,6 +398,8 @@ class Material:
                     "height": t.height,
                     "mips": len(t.levels),
                     "transparent": t.transparent,
+                    "flags": t.extra_flags | int(t.transparent),
+                    "emissive_mask": bool(t.extra_flags & 2),
                     "key": t.key,
                     "levels": [
                         {
@@ -815,7 +818,10 @@ def build_mat(
             else:
                 raw = _pack_pixels(rgba, info, threshold, reserved, dither)
             levels.append(raw)
-        textures.append(Texture(w, h, tuple(levels), keyed, key if keyed else 0))
+        # OpenJKDF2 selects RGB565 vs ARGB1555 from texture flag 1,
+        # independently of the channel descriptor, even for opaque planes.
+        alpha_flag = keyed or bool(info[11] and info[1] == 16)
+        textures.append(Texture(w, h, tuple(levels), alpha_flag, key if keyed else 0))
     cels = tuple(Cel(texture=n) for n in range(len(textures)))
     doc = Material(
         version,

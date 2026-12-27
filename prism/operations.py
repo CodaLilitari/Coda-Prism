@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import hashlib
 import io
 import json
-import re
 import struct
 from dataclasses import asdict, replace
 from pathlib import Path
@@ -29,7 +27,18 @@ from .core import (
     png,
     save_bytes,
 )
+from .emission import emissive, glow_mask, lit_mask, split_glow
+from .jkgm import _signature as _signature  # noqa: PLC0414  (0.1 script compatibility)
+from .jkgm import (
+    jkgm_audit,
+    jkgm_compile,
+    jkgm_fallback,
+    jkgm_preview,
+    jkgm_signatures,
+    overrides,
+)
 from .repair import repair
+from .updates import update_status
 from .zone import zone
 
 
@@ -170,11 +179,17 @@ def patch_cnd(source: str, output: str, members: dict[str, str]) -> dict:
 def render(source, palette=None, cel=0, mip=0, light=63, channel="rgba", tile=1):
     mat = codec.read_mat(archives.read_bytes(source))
     pal = palette_for(palette)
-    if channel == "indices":
+    if channel == "glow":
+        im = glow_mask(mat, cel, pal, mip)
+    elif channel == "indices":
         im = mat.indexed_image(cel, mip, pal, light)
     else:
         im = mat.image(cel, mip, pal, light)
-        if channel == "rgb":
+        binding = mat.cels[cel].texture
+        if channel == "lit":
+            if binding is not None and mat.textures[binding].extra_flags & 2:
+                im = lit_mask(im, light)
+        elif channel == "rgb":
             im = im.convert("RGB")
         elif channel in ("r", "g", "b", "a"):
             im = im.getchannel(channel.upper())
@@ -285,7 +300,8 @@ def convert(
             "sha256": digest(raw),
             "bytes": len(raw),
             "output": output,
-            "settings": asdict(opt),
+            "settings": asdict(opt) | {"format": mat.format},
+            "requested_format": format,
             "material": mat.info(),
             "quality": [
                 metrics(im, mat.image(i, palette=dest, light=None))
@@ -296,6 +312,43 @@ def convert(
     if not dry_run:
         result.update(save_bytes(output, raw))
     return result
+
+
+def normalize_alpha(source: str, output: str, dry_run: bool = False) -> dict:
+    """Repair missing 1555 flags or rotate literal RGBA5551 to OpenJKDF2 ARGB1555 without filtering, including every mip."""
+    mat = codec.read_mat(archives.read_bytes(source))
+    if mat.format not in ("rgba5551", "rgba1555") or not mat.textures:
+        raise ValueError("Expected a textured RGBA5551 or ARGB1555 material")
+    if any(t.extra_flags & 2 for t in mat.textures):
+        raise ValueError(
+            "This material uses alpha for glow. Split its emissive mask first."
+        )
+    if not output.lower().endswith(".mat"):
+        raise ValueError("Choose a .mat destination")
+
+    def rotate(raw):
+        words = np.frombuffer(raw, "<u2")
+        return ((words >> 1) | (words << 15)).astype("<u2").tobytes()
+
+    planes = []
+    for t in mat.textures:
+        levels = (
+            tuple(rotate(b) for b in t.levels) if mat.format == "rgba5551" else t.levels
+        )
+        planes.append(replace(t, levels=levels, transparent=True))
+    fixed = replace(mat, color_info=codec._FORMATS["rgba1555"], textures=tuple(planes))
+    data = fixed.to_bytes()
+    verified = codec.read_mat(data)
+    result = {
+        "from": mat.format,
+        "to": verified.format,
+        "textures": len(planes),
+        "mips": sum(len(t.levels) for t in planes),
+        "changed_flags": sum(not t.transparent for t in mat.textures),
+        "sha256": digest(data),
+        "dry_run": dry_run,
+    }
+    return result if dry_run else result | save_bytes(output, data)
 
 
 def solid(indices: list[int], output: str, profile: str = "jk") -> dict:
@@ -480,120 +533,6 @@ def make_palette(source: str, output: str, glow: int = 0) -> dict:
     }
 
 
-def _signature(t, bpp, pal):
-    """OpenJKDF2-MotS-Fixes: exact scene palette lookup and little-endian pixel stream."""
-    if bpp == 8:
-        if not pal:
-            return None
-        first, g, last = np.asarray(pal.colors, dtype="<u2").T
-        if t.transparent:
-            lut = (first >> 3) | ((g >> 2) << 5) | ((last >> 3) << 11)
-        else:
-            lut = (first >> 3) | ((g >> 3) << 5) | ((last >> 3) << 10)
-            lut[1:] |= 0x8000
-        pixels = lut[np.frombuffer(t.levels[0], np.uint8)].astype("<u2").tobytes()
-    elif bpp == 16:
-        pixels = t.levels[0]
-    else:
-        raise ValueError("JKGM needs an 8- or 16-bit base.")
-    return hashlib.md5(
-        struct.pack("<II", t.width, t.height) + pixels, usedforsecurity=False
-    ).hexdigest()
-
-
-def overrides(
-    source: str,
-    output: str,
-    palette: str | None = None,
-    name: str = "Prism",
-    path: str | None = None,
-    albedo: str | None = None,
-    emissive: str | None = None,
-    displacement: str | None = None,
-    strength: float = 0.05,
-) -> dict:
-    """Stage a JKGM pack for OpenJKDF2. Supply one still map or one animated frame per cel. Set path to the engine MAT lookup path."""
-    if not re.fullmatch("[A-Za-z0-9_-]{1,60}", name):
-        raise ValueError(
-            "Choose a pack name with letters, digits, underscores or hyphens."
-        )
-    mat = codec.read_mat(archives.read_bytes(source))
-    pal = palette_for(palette) or mat.palette
-    if mat.bpp == 8 and not pal:
-        raise ValueError("Choose the scene CMP for indexed signature matching.")
-    if not 0 <= strength <= 1:
-        raise ValueError("Use a displacement strength between 0 and 1.")
-    path = (
-        path or "mat/" + Path(source.replace("\\", "/").split("::")[-1]).name
-    ).replace("\\", "/")
-    if (
-        not path.lower().endswith(".mat")
-        or ".." in path
-        or path.startswith("/")
-        or ":" in path
-    ):
-        raise ValueError("Use a relative engine lookup path such as 3do/mat/mask.mat")
-    maps = {
-        k: images_from(v)
-        for k, v in {
-            "albedo": albedo,
-            "emissive": emissive,
-            "displacement": displacement,
-        }.items()
-        if v
-    }
-    if any(len(x) not in (1, len(mat.cels)) for x in maps.values()):
-        raise ValueError("Use one map or one per cel")
-    entries = []
-    seen = set()
-    warnings = []
-    with new_directory(output) as stage:
-        folder = stage / "jkgm" / "materials" / name
-        folder.mkdir(parents=True)
-        for i, c in enumerate(mat.cels):
-            if c.texture is None:
-                raise ValueError("A solid has no base texture signature.")
-            tex = mat.textures[c.texture]
-            sig = _signature(tex, mat.bpp, pal)
-            if sig in seen:
-                warnings.append(
-                    "Repeated texture signature. Path-only matching for duplicate cels."
-                )
-            seen.add(sig)
-            e = {
-                "replaces": [{"name": path, "cel": i}],
-                "replaces_signatures": [sig],
-                "albedo_factor": [1, 1, 1, 1],
-            }
-            channels = {k: imgs[i % len(imgs)] for k, imgs in maps.items()}
-            if "albedo" not in channels:
-                channels["albedo"] = mat.image(i, palette=pal, light=None)
-            for key, im in channels.items():
-                if im.size != channels["albedo"].size:
-                    raise ValueError("Use maps with matching dimensions.")
-                file = f"cel-{i:03}-{key}.png"
-                (folder / file).write_bytes(png(im))
-                e[key + "_map"] = file
-            if "emissive" in channels:
-                e["emissive_factor"] = [1, 1, 1]
-            if "displacement" in channels:
-                e["displacement_factor"] = strength
-            entries.append(e)
-        if warnings:
-            for e in entries:
-                e["replaces_signatures"] = []
-        (folder / "metadata.json").write_bytes(
-            json_bytes({"name": name, "materials": entries})
-        )
-    return {
-        "output": output,
-        "pack": name,
-        "path": path,
-        "cels": len(entries),
-        "warnings": warnings,
-    }
-
-
 def references(source: str, material_dir: str | None = None) -> dict:
     """Find MAT references in a 3DO, JKL or NDY and report missing files."""
     return interop.references(source, material_dir)
@@ -688,6 +627,7 @@ COMMANDS = {
     fn.__name__: fn
     for fn in (
         profiles,
+        update_status,
         inspect,
         browse,
         audit,
@@ -697,6 +637,9 @@ COMMANDS = {
         preview,
         convert,
         solid,
+        normalize_alpha,
+        emissive,
+        split_glow,
         batch,
         unpack,
         rebuild,
@@ -707,6 +650,11 @@ COMMANDS = {
         tint,
         light_audit,
         overrides,
+        jkgm_signatures,
+        jkgm_compile,
+        jkgm_audit,
+        jkgm_preview,
+        jkgm_fallback,
         references,
         handoff,
         repair,

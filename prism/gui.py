@@ -43,7 +43,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import __version__, archives, codec
+from . import archives, codec
 from . import operations as ops
 from .core import (
     ARCHIVES,
@@ -59,8 +59,10 @@ from .core import (
     png,
     save_bytes,
 )
+from .emission import lit_mask
 from .lightdesk import LightDesk
 from .specimens import STUDIES, specimen
+from .updater_ui import UpdatePanel
 from .widgets import THEME, Canvas, Swatches, button, combo, label, mark, pixmap
 
 H = Qt.Orientation.Horizontal
@@ -74,13 +76,14 @@ PICTURES = "Images (" + " ".join("*" + s for s in IMAGE_EXT) + ")"
 TITLES = {
     "indexed": "Indexed 8  ·  CMP",
     "rgb565": "RGB 565",
-    "rgba1555": "ARGB 1555",
+    "rgba1555": "ARGB 1555 · 5/5/5/1",
     "rgba4444": "ARGB 4444",
     "rgb555": "RGB 555",
     "rgb24": "RGB 24",
     "rgba32": "RGBA 32",
     "abgr4444": "ABGR 4444",
-    "rgba5551": "RGBA 5551",
+    "rgba5551": "RGBA 5551 · low alpha",
+    "rgba4444low": "RGBA 4444 · low alpha",
     "abgr1555": "ABGR 1555",
 }
 
@@ -228,6 +231,9 @@ class Studio(QMainWindow):
             ("Shortcuts and help", self.help),
         ]:
             self.menu.addAction(title, fn)
+        self.updates = UpdatePanel(self)
+        self.menu.addSeparator()
+        self.menu.addAction("Updates…", self.updates.show)
         self.tools.setMenu(self.menu)
         bar.addWidget(self.tools)
         self.export_png = button("Export PNG", self.save_png)
@@ -253,7 +259,7 @@ class Studio(QMainWindow):
         status.addWidget(self.status, 1)
         status.addWidget(self.pixel)
         status.addSpacing(12)
-        status.addWidget(label(f"v{__version__}", "mono"))
+        status.addWidget(self.updates.badge)
         self.canvas.sample.connect(self.pixel.setText)
         self.swatches.hover.connect(self.pixel.setText)
         col.addWidget(foot)
@@ -817,7 +823,14 @@ class Studio(QMainWindow):
         self.key.setEnabled(fmt == "indexed")
         self.glow.setEnabled(fmt == "indexed" and bool(self.pal and self.pal.lights))
         self.transparency.setEnabled(fmt in ("indexed", "rgb565", "rgb555", "rgb24"))
-        self.light.setEnabled(bool(self.pal and self.pal.lights and fmt == "indexed"))
+        mask = bool(
+            self.original
+            and not self.edited
+            and any(t.extra_flags & 2 for t in self.original.textures)
+        )
+        self.light.setEnabled(
+            mask or bool(self.pal and self.pal.lights and fmt == "indexed")
+        )
         self.swatches.key = self.key.value() if fmt == "indexed" else -1
         if self.original and not self.edited:
             self.baked(
@@ -935,7 +948,7 @@ class Studio(QMainWindow):
         light = self.light.value() if self.light.isEnabled() else 63
         self.lightnum.setText(str(light))
         if pal:
-            self.swatches.colors = pal.lit(light)
+            self.swatches.colors = pal.lit(light if pal.lights else 63)
             self.swatches.full = pal.fullbright
         else:
             self.swatches.colors = [(i, i, i) for i in range(256)]
@@ -952,6 +965,13 @@ class Studio(QMainWindow):
         m = max(0, self.mip.currentIndex())
         light = self.light.value() if self.light.isEnabled() else 63
         out = self.output.image(n, m, self.pal, light)
+        binding = self.output.cels[n].texture
+        if (
+            binding is not None
+            and self.output.textures[binding].extra_flags & 2
+            and self.channel.currentText() != "Alpha"
+        ):
+            out = lit_mask(out, light)
         src = self.prepared[n]
         if out.size != src.size:
             src = src.resize(out.size, Image.Resampling.BOX)
@@ -1563,6 +1583,7 @@ def main(source=None):
         window.close()
         return 0
     window = Studio(source)
+    QTimer.singleShot(1500, window.updates.background)
     size = app.primaryScreen().availableGeometry().size()
     window.resize(min(size.width() - 20, 1376), min(size.height() - 58, 874))
     window.show()
