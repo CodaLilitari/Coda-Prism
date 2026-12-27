@@ -12,7 +12,7 @@ Download one portable archive and extract the entire `CodaPrism` directory. The 
 | --- | --- | --- | --- |
 | Windows | [ZIP](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.0/Coda-Prism-0.3.0-windows-x64.zip) | [ZIP](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.0/Coda-Prism-0.3.0-windows-arm64.zip) | `Coda Prism.exe` and `prism.exe` |
 | Linux | [tar.gz](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.0/Coda-Prism-0.3.0-linux-x64.tar.gz) | [tar.gz](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.0/Coda-Prism-0.3.0-linux-arm64.tar.gz) | `./Coda Prism` and `./prism` |
-| macOS | [Intel](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.0/Coda-Prism-0.3.0-macos-x64.tar.gz) | [Apple silicon](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.0/Coda-Prism-0.3.0-macos-arm64.tar.gz) | `Coda Prism.app` and `./prism` |
+| macOS | [Intel](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.0/Coda-Prism-0.3.0-macos-x64.tar.gz) | [0.2.0 only](https://github.com/CodaLilitari/Coda-Prism/releases/tag/v0.2.0) | `Coda Prism.app` and `./prism` |
 
 [Release notes and checksums](https://github.com/CodaLilitari/Coda-Prism/releases/tag/v0.3.0) · [System requirements, signed updates and rollback](docs/updates.md) · [Build from source](docs/build.md)
 

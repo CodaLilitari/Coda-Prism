@@ -37,6 +37,14 @@ The packaged windowed launcher accepts `--studio-proof NEW.png` for an independe
 
 For external validation see [file verification](verification.md), [editor interchange](interop.md) and the [controlled engine test](runtime.md). These use separate tools and user-owned resources. Keep reports, captures, paths and editing workspaces outside the checkout and distribution.
 
+## Release evidence for 0.3.0
+
+[Prism 0.3.0](https://github.com/CodaLilitari/Coda-Prism/releases/tag/v0.3.0) uses source `9bc71eace2fff2f9ee1785c66285e4170ea466c2`. The [native jobs](https://github.com/CodaLilitari/Coda-Prism/actions/runs/52098262581) passed on Windows x64 and ARM64, Linux x64 and ARM64, and Intel Mac. The Apple silicon job was cancelled while waiting for a runner. Its previous portable release remains available separately. Every published archive passed a second extraction and tree check. See [per-target receipts](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.0/build-receipts.json) and [checksums](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.0/SHA256SUMS.txt).
+
+Anonymous downloads of all ten attached files matched their local originals. The public feed verified for all five targets. On Windows x64, the installed 0.2.0 GUI staged 0.3.0 automatically in a temporary profile. The original CLI then launched 0.3.0. On Linux x64 under WSL the 0.2.0 CLI installed the update and selected 0.3.0. Both returned to 0.2.0 with checks off after rollback. Both current CLIs verified the live feed and their archive offline.
+
+The publisher normally requires all target receipts. To reproduce the five-platform selection with the post-release publisher, pass `--omit macos-arm64` to `tools/sign_updates.py sign`. This is an explicit release choice. Missing or mismatched receipts on included platforms still fail publication, and each client verifies its own target. The publisher requires the original local signing identity.
+
 ## Release evidence for 0.2.0
 
 [Release 0.2.0](https://github.com/CodaLilitari/Coda-Prism/releases/tag/v0.2.0) uses commit `31c03b234b270b4effe9021f0689c53d954335cb`. [One native run](https://github.com/CodaLilitari/Coda-Prism/actions/runs/52090067660) built and tested Windows x64 and ARM64, Linux x64 and ARM64, and macOS Intel and Apple silicon. [Build receipts](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.2.0/build-receipts.json) include hashes for the archives, extracted trees and studio proofs. The [checksums](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.2.0/SHA256SUMS.txt) include a separate tagged source ZIP and the optional Python wheel.

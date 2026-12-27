@@ -154,3 +154,46 @@ def test_reject_packages_outside_slot(tmp_path):
         tar.addfile(info)
     with pytest.raises(ValueError):
         dist.unpack_package(archive, tmp_path / "tar", "macos-arm64")
+
+
+def test_publisher_requires_every_reviewed_platform(tmp_path, monkeypatch, isolated):
+    from tools import sign_updates
+
+    monkeypatch.setattr(sign_updates, "signing_key", lambda: isolated)
+    commit = "a" * 40
+    for target in dist.TARGETS:
+        if target == "macos-arm64":
+            continue
+        archive = tmp_path / dist.asset_name(__version__, target)
+        data = target.encode()
+        archive.write_bytes(data)
+        report = {
+            "tested": True,
+            "bytes": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "tree": "b" * 64,
+            "version": __version__,
+            "commit": commit,
+            "target": target,
+        }
+        (tmp_path / (target + ".json")).write_text(json.dumps(report))
+
+    with pytest.raises(FileNotFoundError):
+        sign_updates.sign(tmp_path, commit)
+    for invalid in (["invalid"], ["linux-x64"] * 2, list(dist.TARGETS)):
+        with pytest.raises(ValueError):
+            sign_updates.sign(tmp_path, commit, omit=invalid)
+    missing = ["macos-arm64"]
+    archive.write_bytes(b"changed")
+    with pytest.raises(ValueError, match="Unverified"):
+        sign_updates.sign(tmp_path, commit, omit=missing)
+    archive.write_bytes(data)
+    assert not (tmp_path / "updates.json").exists()
+    sign_updates.sign(tmp_path, commit, omit=missing)
+    raw = (tmp_path / "updates.json").read_bytes()
+    for target in dist.TARGETS:
+        if target in missing:
+            with pytest.raises(ValueError, match="Malformed"):
+                up.parse_feed(raw, target)
+        else:
+            assert up.parse_feed(raw, target)["commit"] == commit

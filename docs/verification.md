@@ -109,6 +109,10 @@ The input GOB was `c92de979b8fe4d4ff2c64a79eba65139b4730dd0c59da73834b3d0d1d1455
 
 At the three source revisions above, the focused readers were also exercised with 6,797 v50 originals per reader. The inputs comprised 1,983 JK, 3,558 MotS, 1,140 DroidWorks and 116 private modeling-project materials. All three matched 7,657 cels and 11,958 levels per reader. They each also read 538 base and mask files and 269 pre-painted standalone exports from the DroidWorks kits. Those matched across 813 cels and 813 planes. The comparison reads the stored rows before GPU interpretation. The [alpha study](runtime.md) shows why rendering needs a separate check.
 
+## Packaged checks
+
+The [0.3.0 Windows x64 package](build.md#release-evidence-for-030) read 15,163 nonempty logical MAT records in the baseline and the three Infernal Machine archives. Disc views and standalone archive views of the same content are counted once. The empty placeholder was rejected and the MotS v10 record remained outside the authoring profile. The packaged [DroidWorks region painter](droidworks.md) agreed with the independent shading reference on all 269 pairs. The installed MCP server enumerated 55 tools and returned a decoded 128 × 128 image from an archived material.
+
 ## What was run
 
 For editor-level checks, see [RED and Blender-Sith](interop.md). For actual rendered images, [the controlled engine study](runtime.md) covers retail JK and MotS executables under Wine, complementary alpha masks, a specific OpenJKDF2-MotS-Fixes build, stock controls, new indexed and packed files, a 5551 layout comparison and JKGM selection. The [Zone study](zone.md) checks JavaScript import, packing and offline transfer between simulated clients. A separate [workshop study](runtime.md#droidworks-workshop) ran DroidWorks in the fork. Native period hardware, the original DroidWorks executable, Infernal Machine and Grim Fandango gameplay, browser gameplay and live multiplayer transfer remain outside these results.

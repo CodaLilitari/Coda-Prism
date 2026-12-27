@@ -39,14 +39,22 @@ def signing_key(create=False):
     return Ed25519PrivateKey.from_private_bytes(buf)
 
 
-def sign(folder: Path, commit: str):
+def sign(folder: Path, commit: str, *, omit=()):
     from prism import __version__, updates
 
+    excluded = set(omit)
+    included = [target for target in updates.TARGETS if target not in excluded]
+    if (
+        not included
+        or len(excluded) != len(omit)
+        or excluded.difference(updates.TARGETS)
+    ):
+        raise ValueError("Invalid or repeated exclusion, or no platforms left")
     key = signing_key()
     if key.public_key().public_bytes_raw() != updates.PUBLIC_KEY:
         raise ValueError("Local key does not match the compiled public key")
     files = {}
-    for target in updates.TARGETS:
+    for target in included:
         filename = updates.asset_name(__version__, target)
         archive = folder / filename
         report = json.loads((folder / (target + ".json")).read_bytes())
@@ -98,9 +106,16 @@ if __name__ == "__main__":
     p = sub.add_parser("sign")
     p.add_argument("folder", type=Path)
     p.add_argument("commit")
+    p.add_argument(
+        "--omit",
+        action="append",
+        default=[],
+        metavar="TARGET",
+        help="Explicitly leave a platform out of this release. Repeat per platform.",
+    )
     args = parser.parse_args()
     if args.command == "sign":
-        sign(args.folder, args.commit)
+        sign(args.folder, args.commit, omit=args.omit)
     else:
         print(
             "Public update verification key",
