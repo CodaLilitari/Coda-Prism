@@ -45,3 +45,30 @@ prism zone-bake work/Relay $members ModFolder --target fork --game jk --palette 
 `--target` identifies the **source** JKGM dialect. `--game mots` selects GOO output. Review the lost channels per MAT and retain the [editable maps](jkgm.md). Automatic format selection uses RGB565 or high-bit ARGB1555 for cutouts. This workflow builds an ordinary archive and leaves the original pack intact.
 
 In a Node check of the pinned web scripts, a generated `3do/mat/bry_e11.mat` flash replacement survived the restricted importer as one metadata entry and two PNGs. For the ordinary wall marker, the same revision's JS packer returned `c3a80600c7de5c5bf1177451b6adb0d439bad03426934d6cf069651b8fbf358b` for the mod folder. The GOB was byte-identical to the direct RGB565 package and produced the same image in the [native fork](runtime.md). These checks cover script behavior, archive contents and a native renderer. They leave browser rendering and live transfers untested.
+
+## Replay the mod transfer offline
+
+The optional [offline check](../tools/verify_zone.mjs) in this source tree runs the actual [web-mp map](https://github.com/tristamus/OpenJKDF2/blob/5e3aa80b3c0ddf425959f892df35450f3ec8e617/packaging/wasm/maps.js) and [mod](https://github.com/tristamus/OpenJKDF2/blob/5e3aa80b3c0ddf425959f892df35450f3ec8e617/packaging/wasm/mods.js) scripts with the engine's [in-memory filesystem and database](https://github.com/tristamus/OpenJKDF2/blob/5e3aa80b3c0ddf425959f892df35450f3ec8e617/packaging/wasm/test/helpers.mjs). It needs Node.js 22 or newer, a trusted local copy of those three files in their original layout at that revision, the archive and the `mod_fingerprint` from the Prism receipt. The script checks the upstream file hashes after normalizing Windows line endings. It uses no network service or original installation.
+
+From the current Prism source directory, use a new destination. This PowerShell example takes `wall.mat` from your own work.
+
+~~~powershell
+$wasm = 'C:\Projects\OpenJKDF2\packaging\wasm'
+$receipt = prism zone wall.mat IrisZone --game jk | ConvertFrom-Json
+$archive = Join-Path $receipt.output $receipt.archive
+node tools/verify_zone.mjs $wasm $archive $receipt.mod_fingerprint
+~~~
+
+A passing run returns JSON on stdout. The engine's progress goes to stderr. Two separate simulated clients exchange the mod through in-memory direct and relay paths. The check compares the host's fingerprint with Prism's, delivers the archive to a client without the mod, checks the requested restart directory and every received byte, then rejoins. Rejoining must send no additional frames. Relay frames must respect the 64 KiB limit. The script reads only the chosen archive from the mod, so test the single-file directory produced by Prism without adding other mod files.
+
+The Windows x64 0.2.0 package produced these results. The independent replay agreed with a second run using [the project's own tab and connection fixtures](https://github.com/tristamus/OpenJKDF2/blob/5e3aa80b3c0ddf425959f892df35450f3ec8e617/packaging/wasm/test/mods-test.mjs). Frame counts include both directions, per simulated connection.
+
+| Case | Archive bytes | Direct frames | Relay frames | Rejoin frames |
+| --- | ---: | ---: | ---: | ---: |
+| JK indexed GOB | 356 | 4 | 4 | 0 |
+| MotS indexed GOO | 356 | 4 | 4 | 0 |
+| JK indexed and 1555 GOB | 174,712 | 14 | 14 | 0 |
+| MotS indexed and 1555 GOO | 174,712 | 14 | 14 | 0 |
+| JK baked JKGM wall GOB | 43,812 | 4 | 4 | 0 |
+
+All ten archive comparisons were exact. A deliberately mismatched fingerprint failed. A modified script also failed the revision check. The replay does not run WebAssembly, render a map or exercise a live lobby.

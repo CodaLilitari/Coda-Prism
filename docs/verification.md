@@ -12,9 +12,16 @@ From a source setup, run `python -B tools/verify_planes.py Res2.gob JKMRES.GOO g
 | Mysteries of the Sith `JKMRES.GOO` | 3,559 | 11 | 6,263 | 6,263 | 6,263 |
 | Grim Fandango demo `gfdemo01.lab` | 103 | 12 | 172 | 172 | 172 |
 | Infernal Machine demo `Preview.GOB` | 747 | 0 | 1,220 | 1,220 | 1,220 |
-| **Total** | **6,392** | **44** | **11,592** | **11,592** | **11,592** |
+| DroidWorks `dwCD.gob` | 601 | 10 | 752 | 752 | 752 |
+| DroidWorks `dwHD.gob` | 509 | 0 | 512 | 512 | 512 |
+| DroidWorks `dwMin.gob` | 30 | 0 | 30 | 30 | 30 |
+| Light Sith Coda, both editions | 102 | 0 | 408 | 408 | 408 |
+| Starweird, both editions | 14 | 0 | 56 | 56 | 56 |
+| **Total** | **7,648** | **54** | **13,350** | **13,350** | **13,350** |
 
-MotS contains one zero-length placeholder rejected by the reader. Its separate, nonempty v10 sky was checked for original-byte readback and excluded from the v50 plane edits. The [earlier format corpus](codec.md) includes the same JK and MotS archives, 1,140 DroidWorks entries and 116 modeling materials. Including both demos gives **7,648 nonempty MAT cases** across these sets. Counts are per entry, with no claim of unique art across collections.
+MotS contains one zero-length placeholder rejected by the reader. Its separate, nonempty v10 sky was checked for original-byte readback and excluded from the v50 plane edits. The [source inventory](codec.md) gives the original archive identities. The additional DroidWorks archive `dwStream.gob` contained no MAT or CMP entries. For indexed plane tests we used `misc/deploy.cmp` from `dwCD.gob` across the DroidWorks set and `01narsh.cmp` across the two modeling projects. These are diagnostic palettes. Loose Starweird files were packed into temporary GOBs. The two editions per model are indexed and RGB565. Counts are per entry and may include repeated art.
+
+The tests ran against [the 0.2.0 source](https://github.com/CodaLilitari/Coda-Prism/tree/31c03b234b270b4effe9021f0689c53d954335cb). Separately, the extracted Windows x64 program ran `audit` through JSON Lines on the same MAT sets. All 7,648 nonempty cases were byte-exact. The MotS placeholder `00skyline.mat` failed as expected. The legacy `01narsky.mat` was preserved and failed the v50 and material-type profile checks.
 
 Three whole-library passes exported all 1,983 JK materials as native PNG workspaces, Mat16S projects and MTM projects, retaining Prism companions. After each rebuild, all 1,983 names and payloads matched the inputs. The three material-only GOBs had the same SHA-256, `fedf82a5874c70d33e6e6a0fe1c8de81d25b7e1fef0581cdd288d59bc66686a0`. This is a Prism round trip. A vintage editor can discard fields a script does not express.
 
@@ -53,4 +60,4 @@ The input GOB was `c92de979b8fe4d4ff2c64a79eba65139b4730dd0c59da73834b3d0d1d1455
 
 ## What was run
 
-For editor-level checks, see [RED and Blender-Sith](interop.md). For actual rendered images, [the controlled engine study](runtime.md) covers retail JK and MotS executables under Wine, complementary alpha masks, a specific OpenJKDF2-MotS-Fixes build, stock controls, new indexed and packed files, a 5551 layout comparison and JKGM selection. The [Zone study](zone.md) checks JavaScript import and packing behavior. Native period hardware, DroidWorks, Infernal Machine and Grim Fandango gameplay, browser gameplay and a live multiplayer transfer remain outside these results.
+For editor-level checks, see [RED and Blender-Sith](interop.md). For actual rendered images, [the controlled engine study](runtime.md) covers retail JK and MotS executables under Wine, complementary alpha masks, a specific OpenJKDF2-MotS-Fixes build, stock controls, new indexed and packed files, a 5551 layout comparison and JKGM selection. The [Zone study](zone.md) checks JavaScript import, packing and offline transfer between simulated clients. Native period hardware, DroidWorks, Infernal Machine and Grim Fandango gameplay, browser gameplay and a live multiplayer transfer remain outside these results.

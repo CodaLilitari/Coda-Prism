@@ -36,3 +36,11 @@ The build script runs the source tests and PyInstaller, collects [dependency not
 The packaged windowed launcher accepts `--studio-proof NEW.png` for an independent screenshot of its original study. Keep both launchers, shared libraries, Qt plugins and notices together.
 
 For external validation see [file verification](verification.md), [editor interchange](interop.md) and the [controlled engine test](runtime.md). These use separate tools and user-owned resources. Keep reports, captures, paths and editing workspaces outside the checkout and distribution.
+
+## Release evidence for 0.2.0
+
+[Release 0.2.0](https://github.com/CodaLilitari/Coda-Prism/releases/tag/v0.2.0) uses commit `31c03b234b270b4effe9021f0689c53d954335cb`. [One native run](https://github.com/CodaLilitari/Coda-Prism/actions/runs/52090067660) built and tested Windows x64 and ARM64, Linux x64 and ARM64, and macOS Intel and Apple silicon. [Build receipts](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.2.0/build-receipts.json) include hashes for the archives, extracted trees and studio proofs. The [checksums](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.2.0/SHA256SUMS.txt) include a separate tagged source ZIP and the optional Python wheel.
+
+Before publication, all six archives passed a second extraction and tree check. The checks used Windows for the Windows packages and Linux for the POSIX archives, including Mac symlinks. The native runners launched the programs on each matching system. After publication, all 11 attached files were downloaded without a GitHub login. Byte counts and SHA-256 matched the local originals, and the stable feed's signature verified for every target.
+
+The Windows x64 and Linux x64 programs verified both the online catalog and their local archives. In an isolated Windows test a simulated older version ran the 0.2 updater. Notify mode reported the release, the daily check skipped a duplicate request, and automatic mode downloaded and staged the published ZIP. The launcher redirected to the verified 0.2.0 executable. Rollback restored the original selection and disabled scheduled checks. Version 0.1 itself has no updater. Its first upgrade is manual.
