@@ -33,6 +33,7 @@ from .jkgm import _signature as _signature  # noqa: PLC0414  (0.1 script compati
 from .jkgm import (
     jkgm_audit,
     jkgm_compile,
+    jkgm_coverage,
     jkgm_fallback,
     jkgm_preview,
     jkgm_signatures,
@@ -44,7 +45,7 @@ from .planes import encode_level, export_mip, replace_mip
 from .recipes import compile_recipe, recipe
 from .repair import repair
 from .updates import update_status
-from .zone import zone
+from .zone import zone, zone_bake
 
 
 def profiles() -> dict:
@@ -656,6 +657,7 @@ COMMANDS = {
         overrides,
         jkgm_signatures,
         jkgm_compile,
+        jkgm_coverage,
         jkgm_audit,
         jkgm_preview,
         jkgm_fallback,
@@ -663,6 +665,7 @@ COMMANDS = {
         handoff,
         repair,
         zone,
+        zone_bake,
         proof,
         palette,
     )

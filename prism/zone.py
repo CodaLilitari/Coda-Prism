@@ -55,6 +55,72 @@ def zone(
         raise ValueError("Use game jk or mots and folder mat or 3do/mat")
     if not isinstance(sources, list) or not 1 <= len(sources) <= _MAX_ENTRIES:
         raise ValueError(f"Choose 1 to {_MAX_ENTRIES:,} individual MAT files")
+    items = (
+        (_member_name(str(src), folder), archives.read_bytes(src)) for src in sources
+    )
+    return _stage(items, len(sources), output, game, pack_name)
+
+
+def zone_bake(
+    source: str,
+    members: dict[str, str],
+    output: str,
+    game: str = "jk",
+    pack_name: str = "prism",
+    target: str = "fork",
+    palette: str | None = None,
+    format: str = "auto",
+    bake_glow: bool = False,
+    dry_run: bool = False,
+) -> dict:
+    """Flatten JKGM materials into one verified Zone GOB or GOO. Map exact engine paths to original MAT files or archive members. No JKGM files are transferred."""
+    from . import jkgm
+
+    if not isinstance(members, dict) or not 1 <= len(members) <= _MAX_ENTRIES:
+        raise ValueError(f"Choose 1 to {_MAX_ENTRIES:,} engine MAT paths")
+    pack = jkgm._scan(source, target)
+    if not pack[0]["ok"]:
+        raise ValueError(", ".join(pack[0]["errors"][:5]))
+    colors = core.palette_for(palette)
+    manifest = []
+
+    def baked():
+        for k, ref in sorted(members.items()):
+            name = jkgm._path(k)
+            folder = name.rsplit("/", 1)[0]
+            if folder not in ("mat", "3do/mat") or _member_name(name, folder) != name:
+                raise ValueError(
+                    "Use mat/name.mat or 3do/mat/name.mat as the engine path"
+                )
+            raw = archives.read_bytes(ref)
+            data, info = jkgm._fallback(
+                pack, codec.read_mat(raw), name, colors, "jkzone", format, bake_glow
+            )
+            manifest.append(
+                info
+                | {
+                    "name": name,
+                    "base_sha256": core.digest(raw),
+                    "sha256": core.digest(data),
+                }
+            )
+            yield name, data
+
+    result = _stage(baked(), len(members), output, game, pack_name, dry_run)
+    result["bakes"] = manifest
+    result["warnings"] = sorted(
+        set(result["warnings"]).union(*(b["warnings"] for b in manifest))
+    )
+    result["lost_channels"] = sorted(
+        set().union(*(b["lost_channels"] for b in manifest))
+    )
+    result["dry_run"] = dry_run
+    return result
+
+
+def _stage(resources, count, output, game, pack_name, dry_run=False):
+    if game not in ("jk", "mots"):
+        raise ValueError("Use game jk or mots")
     if not re.fullmatch(r"[a-zA-Z0-9_-]{1,60}", pack_name) or _RESERVED.match(
         pack_name
     ):
@@ -78,13 +144,11 @@ def zone(
     receipts = []
     warnings = set()
     # JKZone transfers this entire inner archive as one file. Include its table.
-    size = 16 + 136 * len(sources)
-    for source in sources:
-        name = _member_name(str(source), folder)
+    size = 16 + 136 * count
+    for name, data in resources:
         if name.lower() in seen:
             raise ValueError(f"Several inputs resolve to {name}")
         seen.add(name.lower())
-        data = archives.read_bytes(source)
         size += len(data)
         if size > _MAX_BYTES:
             raise ValueError(
@@ -111,6 +175,18 @@ def zone(
         )
 
     ordered = dict(sorted(members.items()))
+    if dry_run:
+        return {
+            "ok": True,
+            "game": game,
+            "archive": leaf,
+            "profile": "jkzone",
+            "bytes": size,
+            "members": receipts,
+            "warnings": sorted(warnings),
+            "transferred": False,
+            "verified": 0,
+        }
     with core.new_directory(root) as stage:
         archive = archives.write_archive(stage / leaf, ordered)
         if list(stage.iterdir()) != [archive] or archive.stat().st_size != size:

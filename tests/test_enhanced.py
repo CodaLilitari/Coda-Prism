@@ -183,3 +183,91 @@ def test_definition_scopes_override_and_mip_ids(example, tmp_path):
     assert ops.jkgm_audit(out, "jkgfxmod", base)["matches"][0]["match"] == "unmatched"
     with Image.open(Path(out) / "jkgm/materials/Glass/window.albedo.png") as im:
         assert im.getpixel((2, 3)) == (0, 0, 0, 0)
+
+
+def test_cross_loader_coverage_and_exact_keys(example, tmp_path):
+    base, _ = example
+    package = tmp_path / "a.gob"
+    ops.pack(str(package), {"3do/mat/wall.mat": base})
+    member = str(package) + "::3do/mat/wall.mat"
+    out = str(tmp_path / "Pack")
+    assert ops.overrides(member, out)["path"] == "3do/mat/wall.mat"
+    card = ops.jkgm_coverage(out, member)
+    targets = card["targets"]
+    assert not card["ok"] and not targets["jkzone"]["valid"]
+    assert targets["fork"]["complete"] and targets["openjk"]["totals"]["signature"] == 1
+    assert targets["jkgfxmod"]["complete"]
+    file = Path(out) / "jkgm/materials/Prism/metadata.json"
+    doc = json.loads(file.read_bytes())
+    entry = doc["materials"][0]
+    entry["replaces_signatures"] = [s.upper() for s in entry["replaces_signatures"]]
+    file.write_text(json.dumps(doc))
+    assert ops.jkgm_audit(out, "openjk", member)["matches"][0]["match"] == "path"
+    entry["replaces"][0]["name"] = r"3do\mat\wall.mat"
+    file.write_text(json.dumps(doc))
+    checked = ops.jkgm_audit(out, "fork", member)
+    assert checked["matches"][0]["match"] == "unmatched"
+    assert any("backslashes" in w for w in checked["warnings"])
+
+
+def test_indexed_scene_matrix(tmp_path):
+    palettes = []
+    art = Image.new("RGB", (16, 16), (0, 255, 0))
+    for i in (0, 64):
+        pal = codec.Palette(
+            tuple((n, (255 - n + i) % 256, n) for n in range(256)),
+            bytes(range(256)) * 64,
+        )
+        ref = tmp_path / f"p{i}.cmp"
+        ref.write_bytes(pal.to_bytes())
+        palettes.append(str(ref))
+    base = str(tmp_path / "scene.mat")
+    art.save(tmp_path / "art.png")
+    ops.convert(
+        [str(tmp_path / "art.png")], base, format="indexed", palette=palettes[0]
+    )
+    out = str(tmp_path / "Pack")
+    ops.overrides(base, out, palette=palettes[0], matching="signature")
+    coverage = ops.jkgm_coverage(
+        out, base, palettes=palettes, targets=["fork", "openjk", "jkgfxmod"]
+    )
+    assert not coverage["ok"]
+    scores = coverage["targets"]
+    assert scores["fork"]["totals"] == {
+        "signature": 1,
+        "path": 0,
+        "ambiguous": 0,
+        "unmatched": 1,
+    }
+    assert scores["openjk"]["scenes"][1]["matches"][0]["match"] == "unmatched"
+    assert scores["jkgfxmod"]["totals"]["unmatched"] == 2
+    with pytest.raises(ValueError, match="64"):
+        ops.jkgm_coverage(out, base, palettes=[str(n) for n in range(65)])
+
+
+def test_zone_archive_from_replacement_pack(example, tmp_path):
+    from prism.archives import list_members, read_bytes
+
+    base, art = example
+    out = str(tmp_path / "Pack")
+    ops.overrides(base, out, albedo=art, normal=art)
+    dst = tmp_path / "Stage"
+    members = {"3do/mat/wall.mat": base, "mat/flat.mat": base}
+    preview = ops.zone_bake(out, members, str(dst), game="mots", dry_run=True)
+    assert (
+        not dst.exists()
+        and preview["verified"] == 0
+        and preview["lost_channels"] == ["normal"]
+    )
+    report = ops.zone_bake(out, members, str(dst), game="mots")
+    archive = dst / "prism.goo"
+    assert list_members(archive, all_files=True) == sorted(members)
+    assert report["verified"] == 2 and not report["transferred"]
+    assert report["bytes"] == preview["bytes"] == archive.stat().st_size
+    assert preview["bakes"] == report["bakes"]
+    for k in members:
+        assert read_bytes(f"{archive}::{k}") == Path(base).read_bytes()
+    for key in ("a/b.mat", "mat/a/image.mat", "mat/.private.mat", "mat/../x.mat"):
+        with pytest.raises(ValueError):
+            ops.zone_bake(out, {key: base}, str(tmp_path / "bad"))
+        assert not (tmp_path / "bad").exists()

@@ -133,6 +133,19 @@ def test_pack_lookup_uses_original_after_edit(studio, tmp_path):
         d.bake_to(str(target))
         wait(lambda: not d.busy)
         assert "normal" in d.last["lost_channels"]
+        d.compare_loaders()
+        wait(lambda: not d.busy)
+        assert d.last["targets"]["fork"]["complete"]
+        assert not d.last["targets"]["openjk"]["valid"]
+        assert "Incompatible" in d.coverage_rows["openjk"].text()
+        d.zone_to(str(tmp_path / "ZoneTest"))
+        wait(lambda: not d.busy)
+        assert (
+            d.last["verified"] == 1
+            and d.last["members"][0]["name"] == "3do/mat/skin.mat"
+        )
+        assert "normal" in d.last["lost_channels"]
+        d.tabs.setCurrentIndex(0)
         assert codec.read_mat(target).image(0).getpixel((1, 1))[1] == 0
         select(d.target, "openjk")
         assert "normal" not in d.settings() and "roughness_factor" not in d.settings()

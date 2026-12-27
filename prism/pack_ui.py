@@ -113,6 +113,7 @@ class PackDesk(Workbench):
         self.tabs.setMaximumWidth(450)
         self.build_tab()
         self.inspection_tab()
+        self.coverage_tab()
         view, col = panel()
         self.entry = QSpinBox()
         self.entry.setRange(0, 0)
@@ -286,13 +287,132 @@ class PackDesk(Workbench):
                 (button("Bake MAT…", self.bake, "primary"), 1),
             )
         )
+        self.game = combo([("JK  ·  GOB", "jk"), ("MotS  ·  GOO", "mots")])
+        self.game.setCurrentIndex(int(self.owner.profiles.currentData() == "mots"))
+        col.addLayout(
+            row((self.game, 1), button("Stage JK Zone…", self.zone_destination))
+        )
+        col.addWidget(
+            note(
+                "Zone uses its own preset and includes only ordinary MATs. It keeps the selected format and emission options."
+            )
+        )
         self.tabs.addTab(scroll(page), "Inspect + bake")
+
+    def compare_loaders(self):
+        source = self.source.text().strip() or self.root_path
+        if not source:
+            return self.message("Choose a pack or build a preview first.", True)
+        base, pal, path = self.base, self.colors, self.path.text().strip()
+        extras = list(self.extras) if self.base.bpp == 8 else None
+
+        def work():
+            with tempfile.TemporaryDirectory() as tmp:
+                ref, colors = _base(tmp, base, pal)
+                result = jkgm.jkgm_coverage(source, ref, colors, path, extras)
+                for report in result["targets"].values():
+                    for scene in report["scenes"]:
+                        if colors and scene["palette"] == colors:
+                            scene["palette"] = "Studio palette"
+                return result
+
+        def receive(report):
+            self.last = report
+            count = 0
+            for label0, key in LOADERS:
+                item = report["targets"][key]
+                x = item["totals"]
+                message = f"{x['signature']} by ID   ·   {x['path']} by path   ·   {x['unmatched']} missed"
+                if x["ambiguous"]:
+                    message += f"   ·   {x['ambiguous']} ambiguous"
+                color = "#7ce1d4" if item["complete"] else "#ffbd8b"
+                count += int(item["complete"])
+                field = self.coverage_rows[key]
+                field.setStyleSheet("color:" + color)
+                field.setText(
+                    message
+                    if item["valid"]
+                    else "Incompatible  ·  " + item["errors"][0]
+                )
+                field.setToolTip(
+                    label0 + "\n" + "\n".join(item["errors"] + item["warnings"])
+                )
+            self.message(
+                f"{count} / {len(LOADERS)} loaders cover all tested cels. Report lists each scene."
+            )
+
+        self.tabs.setCurrentIndex(2)
+        self.submit("Reading pack metadata and resolving each scene…", work, receive)
+
+    def coverage_tab(self):
+        page, col = panel()
+        col.addWidget(
+            note(
+                "Compare the current preview or the pack selected under Inspect + bake. Includes the active palette and additional Author CMPs."
+            )
+        )
+        self.coverage_rows = {}
+        for title, key in LOADERS:
+            col.addWidget(label(title, "section"))
+            field = note("Unchecked")
+            self.coverage_rows[key] = field
+            col.addWidget(field)
+        col.addWidget(
+            note(
+                "Checks base-level lookup and metadata. The game decides how a matched material renders."
+            )
+        )
+        col.addStretch()
+        col.addWidget(button("Compare loaders", self.compare_loaders, "primary"))
+        self.tabs.addTab(scroll(page), "Coverage")
+
+    def zone_destination(self):
+        if not self.source.text().strip() and not self.root_path:
+            return self.message("Choose a pack or build a preview.", True)
+        folder = self.destination("Bake ordinary JK Zone mod", "PrismPack")
+        if folder:
+            self.zone_to(folder)
+
+    def zone_to(self, folder):
+        from .zone import zone_bake
+
+        mat, pal = self.base, self.colors
+        name = self.path.text().strip()
+        game = self.game.currentData()
+        source = self.source.text().strip() or self.root_path
+        opts = {
+            "game": game,
+            "format": self.format.currentData(),
+            "bake_glow": self.glow.isChecked(),
+            "target": self.target.currentData(),
+        }
+
+        def work():
+            with tempfile.TemporaryDirectory() as tmp:
+                base, colors = _base(tmp, mat, pal)
+                return zone_bake(source, {name: base}, folder, palette=colors, **opts)
+
+        def done(result):
+            self.last = result
+            self.message(
+                "Staged  ·  "
+                + result["archive"]
+                + "  ·  "
+                + result["mod_fingerprint"][:16]
+                + "  ·  Dropped channels  "
+                + (", ".join(result["lost_channels"]) or "none")
+            )
+
+        self.submit("Baking and checking the JK Zone archive…", work, done)
 
     def invalidate(self):
         self.timer.stop()
         self.root_path = None
         self.map_cels = {}
         self.picture = None
+        for field in self.coverage_rows.values():
+            field.setText("Unchecked")
+            field.setToolTip("")
         self.match.clear()
         self.canvas.clear_image()
         self.proof.setText("Check or preview the pack again to refresh the lookup.")
@@ -329,6 +449,7 @@ class PackDesk(Workbench):
         )[0]
         if selected:
             self.extras = selected
+            self.invalidate()
             self.pal_button.setText(f"{len(selected)} CMP")
             self.pal_button.setToolTip("\n".join(selected))
 
@@ -361,6 +482,7 @@ class PackDesk(Workbench):
         return opts
 
     def trial(self):
+        self.source.clear()
         self.invalidate()
         if self.working is not None:
             self.working.cleanup()

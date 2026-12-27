@@ -19,7 +19,15 @@ import numpy as np
 from PIL import Image
 
 from . import archives, codec
-from .core import images_from, json_bytes, new_directory, palette_for, png, save_bytes
+from .core import (
+    digest,
+    images_from,
+    json_bytes,
+    new_directory,
+    palette_for,
+    png,
+    save_bytes,
+)
 
 CHANNELS = ("albedo", "emissive", "displacement", "normal", "roughness", "metallic")
 TARGETS = ("fork", "openjk", "jkgfxmod", "jkzone")
@@ -369,7 +377,7 @@ def overrides(
     mat = codec.read_mat(archives.read_bytes(source))
     colors = _palettes(palette, palettes)
     pal = colors[0] if colors else mat.palette
-    path = _path(path or "mat/" + Path(source.replace("\\", "/").split("::")[-1]).name)
+    path = _base_path(source, path)
     inputs = {
         "albedo": albedo,
         "emissive": emissive,
@@ -613,15 +621,7 @@ def _metadata_paths(root):
     raise ValueError("Choose metadata.json, a pack folder or its materials root")
 
 
-def jkgm_audit(
-    source: str,
-    target: str = "fork",
-    base: str | None = None,
-    palette: str | None = None,
-    path: str | None = None,
-    verify_png: bool = True,
-) -> dict:
-    """Check pack metadata, referenced PNGs, conflicts and optional lookup for a particular MAT. Includes path vs signature resolution per cel."""
+def _scan(source, target, verify_png=True):
     _target(target)
     errors = []
     warnings = []
@@ -629,10 +629,12 @@ def jkgm_audit(
     paths = defaultdict(set)
     packs = []
     known = {}
+    documents = {}
     for file in _metadata_paths(Path(source)):
         doc = _read(file)
         num = len(doc["materials"])
         pack = file.parent.name
+        documents[pack] = (file, doc)
         packs.append({"folder": pack, "name": doc.get("name"), "materials": num})
         for i, e in enumerate(doc["materials"]):
             tag = f"{pack}#{i}"
@@ -656,7 +658,16 @@ def jkgm_audit(
                     errors.append(f"{tag} needs JkGfxMod signatures")
                 for raw in refs:
                     key, cel = _ref(raw)
-                    paths[key, cel].add(tag)
+                    if (
+                        isinstance(raw, dict)
+                        and key != raw["name"]
+                        and target != "jkgfxmod"
+                    ):
+                        warnings.append(
+                            f"{tag} path uses backslashes. OpenJKDF2 compares the stored key with forward slashes."
+                        )
+                    else:
+                        paths[key, cel].add(tag)
                     if not isinstance(raw, dict):
                         errors.append(f"{tag} needs a compiled name/cel object")
                 for sig in ids:
@@ -664,7 +675,11 @@ def jkgm_audit(
                         "[0-9a-fA-F]{32}", sig
                     ):
                         raise ValueError(f"Invalid signature {sig!r}")
-                    sigs[sig.lower()].add(tag)
+                    if target in ("fork", "openjk") and sig != sig.lower():
+                        warnings.append(
+                            f"{tag} signature uses uppercase. The GL lookup is case sensitive."
+                        )
+                    sigs[sig.lower() if target == "jkgfxmod" else sig].add(tag)
                 if not any(
                     k in e for k in ("albedo_map", "albedo_factor", "emissive_map")
                 ):
@@ -717,60 +732,148 @@ def jkgm_audit(
                 errors.append(
                     f"Ambiguous {label} {item} in {', '.join(sorted(owners))}"
                 )
+    return (
+        {
+            "ok": not errors,
+            "target": target,
+            "packs": packs,
+            "materials": sum(p["materials"] for p in packs),
+            "maps": len(known),
+            "paths": len(paths),
+            "signatures": len(sigs),
+            "errors": errors,
+            "warnings": warnings,
+            "matches": [],
+        },
+        sigs,
+        paths,
+        documents,
+    )
+
+
+def _lookup(index, mat, name, colors):
+    report, sigs, paths, _ = index
+    warnings = report["warnings"].copy()
+    target = report["target"]
     matches = []
-    if base:
-        mat = codec.read_mat(archives.read_bytes(base))
-        name = _path(
-            path or "mat/" + Path(base.replace("\\", "/").split("::")[-1]).name
+    for i, c in enumerate(mat.cels):
+        key = (name, i)
+        ids = (
+            []
+            if target == "jkzone"
+            or c.texture is None
+            or (mat.bpp == 8 and not colors and not mat.palette)
+            else _ids(mat, i, colors, target, False)
         )
-        colors = _palettes(palette, None)
-        for i, c in enumerate(mat.cels):
-            key = (name, i)
-            ids = (
-                []
-                if target == "jkzone"
-                or c.texture is None
-                or (mat.bpp == 8 and not colors and not mat.palette)
-                else _ids(mat, i, colors, target, False)
+        hashed = set().union(*(sigs.get(sig, set()) for sig in ids))
+        named = paths.get(key, set()) if target != "jkgfxmod" else set()
+        if hashed and named and hashed != named:
+            warnings.append(f"Cel {i} has conflicting path and signature matches")
+        if not ids and target != "jkzone":
+            warnings.append(
+                f"No signature checked for cel {i}. Check the source CMP and binding."
             )
-            hashed = set().union(*(sigs.get(sig, set()) for sig in ids))
-            named = paths.get(key, set()) if target != "jkgfxmod" else set()
-            if hashed and named and hashed != named:
-                warnings.append(f"Cel {i} has conflicting path and signature matches")
-            if not ids and target != "jkzone":
-                warnings.append(
-                    f"No signature checked for cel {i}. Check the source CMP and binding."
-                )
-            choice = hashed or named
-            mode = (
-                "signature"
-                if choice and choice == hashed
-                else "path"
-                if choice
-                else "unmatched"
-            )
-            matches.append(
+        choice = hashed or named
+        mode = (
+            "signature"
+            if choice and choice == hashed
+            else "path"
+            if choice
+            else "unmatched"
+        )
+        matches.append(
+            {
+                "cel": i,
+                "match": mode,
+                "candidate": sorted(choice),
+                "signature": sorted(hashed),
+                "path": sorted(named),
+            }
+        )
+        if not choice:
+            warnings.append(f"Missing replacement for {name} cel {i}")
+    return report | {"matches": matches, "warnings": warnings}
+
+
+def jkgm_audit(
+    source: str,
+    target: str = "fork",
+    base: str | None = None,
+    palette: str | None = None,
+    path: str | None = None,
+    verify_png: bool = True,
+) -> dict:
+    """Check pack metadata, referenced PNGs, conflicts and optional lookup for a particular MAT. Includes path vs signature resolution per cel."""
+    index = _scan(source, target, verify_png)
+    if not base:
+        return index[0]
+    mat = codec.read_mat(archives.read_bytes(base))
+    return _lookup(index, mat, _base_path(base, path), _palettes(palette, None))
+
+
+def _base_path(base, path=None):
+    if path:
+        return _path(path)
+    local = str(base).replace(chr(92), "/").split("::")[-1]
+    parts = local.split("/")
+    for i in range(len(parts) - 2, -1, -1):
+        if parts[i].lower() == "mat":
+            if i and parts[i - 1].lower() == "3do":
+                i -= 1
+            return _path("/".join(parts[i:]))
+    return _path("mat/" + parts[-1])
+
+
+def jkgm_coverage(
+    source: str,
+    base: str,
+    palette: str | None = None,
+    path: str | None = None,
+    palettes: list[str] | None = None,
+    targets: list[str] | None = None,
+) -> dict:
+    """Resolve every cel of one base by loader and scene CMP. Reports missing, ambiguous and path-only matches without writing or launching a game."""
+    name = _base_path(base, path)
+    raw = archives.read_bytes(base)
+    mat = codec.read_mat(raw)
+    loaders = list(dict.fromkeys(targets or TARGETS))
+    refs = list(dict.fromkeys(([palette] if palette else []) + (palettes or [])))
+    if len(refs) > 64 or len(mat.cels) * len(loaders) * max(1, len(refs)) > 32768:
+        raise ValueError("Use at most 64 CMPs and 32,768 cel comparisons.")
+    scenes = [(ref, [palette_for(ref)]) for ref in refs] if refs else [(None, [])]
+    by_target = {}
+    for loader in loaders:
+        index = _scan(source, loader)
+        audit = index[0]
+        entries = []
+        totals = {"signature": 0, "path": 0, "unmatched": 0, "ambiguous": 0}
+        for ref, colors in scenes:
+            resolved = _lookup(index, mat, name, colors)
+            for item in resolved["matches"]:
+                mode = "ambiguous" if len(item["candidate"]) > 1 else item["match"]
+                totals[mode] += 1
+            entries.append(
                 {
-                    "cel": i,
-                    "match": mode,
-                    "candidate": sorted(choice),
-                    "signature": sorted(hashed),
-                    "path": sorted(named),
+                    "palette": ref,
+                    "matches": resolved["matches"],
+                    "warnings": resolved["warnings"][len(audit["warnings"]) :],
                 }
             )
-            if not choice:
-                warnings.append(f"Missing replacement for {name} cel {i}")
+        by_target[loader] = {
+            "valid": audit["ok"],
+            "complete": audit["ok"]
+            and not (totals["unmatched"] or totals["ambiguous"]),
+            "errors": audit["errors"],
+            "warnings": audit["warnings"],
+            "totals": totals,
+            "scenes": entries,
+        }
     return {
-        "ok": not errors,
-        "target": target,
-        "packs": packs,
-        "materials": sum(p["materials"] for p in packs),
-        "maps": len(known),
-        "paths": len(paths),
-        "signatures": len(sigs),
-        "errors": errors,
-        "warnings": warnings,
-        "matches": matches,
+        "ok": all(t["complete"] for t in by_target.values()),
+        "base_sha256": digest(raw),
+        "path": name,
+        "cels": len(mat.cels),
+        "targets": by_target,
     }
 
 
@@ -849,22 +952,51 @@ def jkgm_fallback(
     premultiplied: bool | None = None,
 ) -> dict:
     """Rebake an enhanced replacement as an ordinary MAT at the original dimensions. Keep untouched cels and flag unrepresentable map data."""
-    from .core import Options, encode
-
     if not output.lower().endswith(".mat"):
         raise ValueError("Choose a MAT destination")
     original = codec.read_mat(archives.read_bytes(base))
-    report = jkgm_audit(source, target, base, palette, path)
+    data, receipt = _fallback(
+        _scan(source, target),
+        original,
+        _base_path(base, path),
+        palette_for(palette),
+        profile,
+        format,
+        bake_glow,
+        premultiplied,
+    )
+    return save_bytes(output, data) | receipt
+
+
+def _fallback(
+    index, original, name, pal, profile, format, bake_glow, premultiplied=None
+):
+    from .core import Options, encode
+
+    report = _lookup(index, original, name, [pal] if pal else [])
+    target = report["target"]
     if not report["ok"]:
         raise ValueError(", ".join(report["errors"][:5]))
     if not any(x["candidate"] for x in report["matches"]):
         raise ValueError(
             "No replacement matches this base. Check the path, palette and target."
         )
-    files = {p.parent.name: p for p in _metadata_paths(Path(source))}
-    pal = palette_for(palette) or original.palette
+    files = index[3]
+    pal = pal or original.palette
     if premultiplied is None:
         premultiplied = target == "jkgfxmod"
+    if (
+        len(original.cels) > 256
+        or sum(
+            original.textures[c.texture].width * original.textures[c.texture].height
+            for c in original.cels
+            if c.texture is not None
+        )
+        > MAX_MAP_PIXELS
+    ):
+        raise ValueError(
+            "Use at most 256 cels and 64 megapixels in one fallback material."
+        )
     frames = []
     lost = set()
     for item in report["matches"]:
@@ -879,8 +1011,8 @@ def jkgm_fallback(
             frames.append(original.image(i, palette=pal, light=None))
             continue
         pack, n = item["candidate"][0].rsplit("#", 1)
-        file = files[pack]
-        entry = _read(file)["materials"][int(n)]
+        file, metadata = files[pack]
+        entry = metadata["materials"][int(n)]
         for key in ("normal", "roughness", "metallic", "displacement", "emissive"):
             if key + "_map" in entry or key + "_factor" in entry:
                 lost.add(key)
@@ -907,7 +1039,7 @@ def jkgm_fallback(
                 linear <= 0.0031308, linear * 12.92, 1.055 * linear ** (1 / 2.4) - 0.055
             )
         rgba *= np.asarray(entry.get("albedo_factor", [1] * 4), np.float32)
-        if bake_glow and "emissive" in lost:
+        if bake_glow and ("emissive_map" in entry or "emissive_factor" in entry):
             glow = channel("emissive")[:, :, :3] if "emissive_map" in entry else 1
             rgba[:, :, :3] += glow * np.asarray(
                 entry.get("emissive_factor", [1 if "emissive_map" in entry else 0] * 3),
@@ -923,12 +1055,12 @@ def jkgm_fallback(
             else "rgb565"
         )
     mat, _, check = encode(frames, Options(profile=profile, format=format), pal)
-    return save_bytes(output, mat.to_bytes()) | {
+    return mat.to_bytes(), {
         "profile": profile,
         "format": mat.format,
         "cels": len(frames),
         "matches": report["matches"],
         "lost_channels": sorted(lost),
-        "baked_emission": bake_glow,
+        "baked_emission": bake_glow and "emissive" in lost,
         "warnings": report["warnings"] + check["warnings"],
     }
