@@ -7,8 +7,9 @@ Use `path::member` anywhere Prism takes a material or palette. Letters in member
 | Sith GOB and GOO v20 | Directory at the stored offset, including front and end directories | New archive with a front directory. CLI `pack` validates and reads back every MAT and CMP. |
 | Jones3D CND v3 | Loose level or level embedded in a GOB. Material pixels, every cel and every mip | New CND with same-layout pixel replacements. Other sections retain their original bytes. |
 | Original Grim Fandango LABN | Plain name table, original MAT and CMP members | Read only |
+| Dark Forces GOB | BM images and animations, PAL and paired CMP | Read only. Import art into a new Sith MAT. |
 
-The original Dark Forces archive format is outside this reader. A Jones NDY is a text document. Use `references` for its dependencies. The DroidWorks CD archive includes two duplicated images. The GOB reader groups identical aliases after comparing their bytes and rejects conflicting duplicates.
+A Jones NDY is a text document. Use `references` for its dependencies. The DroidWorks CD archive includes two duplicated images. The GOB reader groups identical aliases after comparing their bytes and rejects conflicting duplicates.
 
 ## Browse and extract
 
@@ -22,7 +23,7 @@ prism extract 'Res2.gob::3do/mat/00cab01.mat' work/cab.mat
 prism audit Res2.gob --profile jk
 ```
 
-The default listing includes MAT and CMP assets. Use `--all-files` to include other stored members. Use `--offset` and `--limit` to page through results. Extraction needs an explicit destination file. Member names never supply the destination. Select the CMP used by the scene for an indexed preview.
+The default listing includes MATs, CMPs, nested CND textures and Dark Forces BM and PAL files. Use `--all-files` to include other stored members. Use `--offset` and `--limit` to page through results. Extraction needs an explicit destination file. Member names never supply the destination. Select the CMP used by the scene for an indexed preview.
 
 ## Create an override
 
@@ -78,3 +79,43 @@ In a separate test, an SBX MotS v3 GOO had 1,052 materials. Of these, 1,024 load
 - [Jones3D resource overview](https://jones3d-the-infernal-engine.github.io/Jones3D-Docs/) and [NDY specification](https://github.com/Jones3D-The-Infernal-Engine/Documentation/blob/main/ndy.md).
 - [Urgon CND layout](https://github.com/smlu/Urgon/tree/35b98178787c33957886d701f31e3a86ee0a8fd3/libraries/libim/content/asset/world/impl/serialization/cnd), [serialized sound bank](https://github.com/smlu/Urgon/blob/35b98178787c33957886d701f31e3a86ee0a8fd3/libraries/libim/content/audio/impl/serialization/soundbank_serializer.h) and [OpenJones3D material loading](https://github.com/smlu/OpenJones3D/blob/a675b395a5d5cff238332d091368483b849e8b5b/Libs/sith/World/sithMaterial.c).
 - [ScummVM Grim LAB directory reader](https://github.com/scummvm/scummvm/blob/master/engines/grim/lab.cpp).
+
+## Search and rebuild a set
+
+~~~powershell
+prism find Res2.gob --search 01w --min-width 64 --min-mips 2 --output matches.json
+prism export-library Res2.gob edit-folder --style png --palette 'Res2.gob::misc/cmp/01narsh.cmp' --members mat/01wblkhd.mat
+prism rebuild-library edit-folder changed.gob --profile jk --changed-only --dry-run
+prism rebuild-library edit-folder changed.gob --profile jk --changed-only
+~~~
+
+`find` accepts a directory or archive. Filter by name, pixel format, cel count, size, transparency, emission, mip count and a palette index range. Choose a JSON or text listing. Use the studio Library for thumbnail review. `export-library` preserves the original member names in a manifest and puts each edit in a numbered directory to avoid basename collisions. Use `--style png` for a native workspace, `--style mat16s` for a Mat16 script and bitmaps, or `--style mtm` for MatMaster projects. Check the report for skipped entries. Use the same CMP when editing indexed art.
+
+After editing, `--changed-only` skips members whose serialized bytes match the originals. A selection with zero changes writes no archive. Omit the switch to make a material-only library. The result lacks the other models, scripts and levels from the original game archive. Keep it separate from that archive.
+
+For Infernal Machine use one level at a time. Keep its original material layout and pixel sizes.
+
+~~~powershell
+$level = 'Preview.GOB::ndy/demo.cnd'
+prism export-library $level rooms
+prism rebuild-library rooms edited.cnd --profile indy --level $level --changed-only --dry-run
+~~~
+
+Prism checks that the chosen source level still contains the reviewed MAT bytes. The writer preserves unrelated sections and verifies each supplied material in the copied level. See [verification](verification.md) for the two real level checks.
+
+## Move a single project between editors
+
+~~~powershell
+prism recipe wall.mat wall-edit --palette scene.cmp --style mat16s
+prism compile-recipe wall-edit/wall.mat16s wall-new.mat --palette scene.cmp --dry-run
+prism recipe wall.mat classic-edit --palette scene.cmp --style mtm
+prism compile-recipe classic-edit/wall.mtm wall-classic.mat --palette scene.cmp
+~~~
+
+Preserve the adjacent BMPs, `.original` and `.json` companions. They retain headers, shared bindings and unedited bytes that an external script cannot represent. The script's `FILENAME` is descriptive. The command chooses the output. Use `--no-preserve` to rebuild from the script and bitmaps alone. Keep referenced bitmaps next to the script. MTM accepts indexed material and up to four stored planes per texture. Use `unpack` for mixed solid and textured cels, nonstandard bit layouts or a mixture of glow and opacity.
+
+## Import Dark Forces
+
+Browse `TEXTURES.GOB` for BM names, then use `prism bm-import 'TEXTURES.GOB::NAME.BM' new.mat --dry-run` with a real member name. Inspect the profile report before writing. The reader decodes raw, RLE and RLE0 columns, switches and animated frames. Indices are carried across unchanged. Use the source PAL to preview and a deliberate remap for the destination scene. BM playback speed is external to MAT.
+
+A Dark Forces CMP contains 32 shade rows. Prism looks for the same-stem PAL beside the CMP or in an adjacent `DARK.GOB`. Preview duplicates each shade row for the 64-position control. The final 128 bytes are outside that simulation. See the [BM specification](https://darkforces.reviews/database/specs/bm-files/) and [The Force Engine reader](https://github.com/TheForceEngine/TheForceEngine/blob/master/TheForceEngine/TFE_Asset/textureAsset.cpp).

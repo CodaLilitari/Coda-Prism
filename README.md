@@ -1,61 +1,73 @@
 # Coda Prism
 
-**A material studio for Sith engine games.** Inspect the actual bytes, see how a palette reacts to light, build animated or solid MATs and test what the next tool will read. Prism has a native desktop application, a command line, a persistent JSON interface and a local MCP server. Version 0.1.0.
+**A material studio for the Sith engine family.** Open a model texture straight from a game archive. See which palette entries stay bright in a dark room, repair an incomplete mip chain or try a high-resolution replacement. The native desktop app, CLI, JSON Lines interface and local MCP server use the same codecs.
 
-![The native Coda Prism studio showing the original four-cel Iris relay material and its encoded RGB565 preview](docs/studio.png)
+![Coda Prism showing Iris relay, an original four-cel study, with a decoded RGB565 preview, light slider, cel strip and retail checks](docs/studio.png)
 
-## Start here
+## Get 0.2.0
 
-**Windows x64** — Extract the whole portable folder. Open **Coda Prism.exe** for the studio. Use **prism.exe** from PowerShell for automation. Both use the adjacent `_internal` folder. The app needs no system Python, network connection or game install to explore its built-in studies. This build is unsigned.
+Download one portable archive and extract the entire `CodaPrism` directory. The studio includes original sample materials and works offline without a game installation or system Python.
 
-1. Press **Space** to play Iris relay. Try Wipe and Difference, switch mip levels, then press **T** to check the seams. Use the wheel to zoom, drag to pan and **F** to fit. The output preview is decoded from the serialized material. Difference amplifies the absolute error eightfold.
-2. Drop a MAT, image, folder or supported archive into the studio. Choose the level's CMP for indexed colors. Gray without a palette shows the index numbers. Check both ends of the Light slider. **Tools → Colormaps** opens the light and blend inspector, tint writer, lighting audit, fill editor and palette transfer.
-3. Choose the game, format and mip policy. **Save MAT** writes the displayed material. Keep your originals. Opening a MAT preserves its bytes until an edit. Changing encode settings or rebuilding cels can regenerate all planes and bindings. To revise just one stored mip, use **Tools → Export editable mip folder**, edit its PNG, then **Rebuild edited folder**.
-4. Use **Tools** to stage a RED and Blender-Sith exchange, a JKGM replacement or a JK Zone archive. Verify the intended path and palette before installing anything. Prism never installs a game mod automatically.
+| Platform | x64 | ARM64 | Studio and command line |
+| --- | --- | --- | --- |
+| Windows | [ZIP](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.2.0/Coda-Prism-0.2.0-windows-x64.zip) | [ZIP](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.2.0/Coda-Prism-0.2.0-windows-arm64.zip) | `Coda Prism.exe` and `prism.exe` |
+| Linux | [tar.gz](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.2.0/Coda-Prism-0.2.0-linux-x64.tar.gz) | [tar.gz](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.2.0/Coda-Prism-0.2.0-linux-arm64.tar.gz) | `./Coda Prism` and `./prism` |
+| macOS | [Intel](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.2.0/Coda-Prism-0.2.0-macos-x64.tar.gz) | [Apple silicon](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.2.0/Coda-Prism-0.2.0-macos-arm64.tar.gz) | `Coda Prism.app` and `./prism` |
 
-The CLI examples assume `prism` is on the path. Inside the portable directory, use `.\prism.exe` instead. All file and folder destinations below are new.
+[Release notes and checksums](https://github.com/CodaLilitari/Coda-Prism/releases/tag/v0.2.0) · [System requirements, signed updates and rollback](docs/updates.md) · [Build from source](docs/build.md)
 
-~~~powershell
-prism profiles
-prism browse Res2.gob --search .cmp
-prism inspect 'Res2.gob::3do/mat/00cab01.mat'
-prism preview 'Res2.gob::3do/mat/00cab01.mat' wall.png --palette 'Res2.gob::misc/cmp/01narsh.cmp' --light 24
-prism convert off.png on.png switch.mat --profile jk --format indexed --palette level.cmp --dry-run
-prism convert off.png on.png switch.mat --profile jk --format indexed --palette level.cmp
-prism proof switch.mat switch.webp --palette level.cmp --fps 4
-prism solid 12 14 16 spark.mat
-prism handoff switch.mat switch-edit --palette level.cmp
-~~~
+Windows binaries are unsigned. The Mac app has an ad hoc signature and has not been notarized. **Automatic updates are off by default.** Click the version badge to choose notifications or automatic staging on a future launch. Project data stays local.
+
+## First session
+
+1. Press **Space** to play Iris relay. Try **Wipe** and **Difference**. Inspect a smaller mip and press **T** to check seams. Scroll to zoom, drag to pan, and press **F** to fit. The output view decodes the actual serialized MAT. Difference amplifies the absolute error eightfold.
+2. Drop an image, MAT, folder or archive into the studio. For indexed art choose the level CMP. Gray without a palette shows raw index numbers. A suggested scene CMP is an estimate. Choose a palette manually to pin it. **Lock source colors** holds the current colors while you choose a destination. For light-table-aware transfers use **Tools → Colormaps**.
+3. Pick a target and save a new MAT. Opening a MAT preserves its bytes until an edit. A fresh encode can rebuild every mip. **Tools → Export or replace a stored mip** changes a single physical level and shows every cel bound to it. **Library** searches assets and exports editable sets.
+4. Use **JKGM** for high-resolution replacements. Check **Coverage** against several loaders. For ordinary Zone mods, **Inspect + bake** stages a GOB or GOO and reports any channels lost in conversion.
+5. From RED, use **Prism…** in the Material Picker or Model Studio's UV inspector when available. From Prism choose **Tools → Stage for RED + Blender-Sith** to send a reviewed copy back. See [editor exchange](docs/interop.md).
 
 ## Choose a target
 
-The bounds below are **authoring presets**. An outside-profile report can accompany a readable file. The default profile is retail Jedi Knight. The initial RGB565 choice targets an accelerated renderer. For original software rendering, select indexed and the right CMP. For cutouts prefer index zero or a tested ARGB1555 target. Use one level for skies. Four levels include the base.
+These are authoring presets. Inspectors can read files outside them. A passing preflight covers file rules. See [measured compatibility](docs/verification.md) for the separate runtime and source-data checks.
 
-| Profile | Material choices | Verification in this build |
-| --- | --- | --- |
-| `jk` • Jedi Knight | Indexed, RGB565, ARGB1555. Up to 256 px, four levels | 1,983 retail MATs, 21 CMPs. Marked wall rendered on the fork. |
-| `mots` • Mysteries of the Sith | Same formats. Four levels, warn above 256 px, allow 512 | 3,559 nonempty retail MATs, 11 CMPs. Legacy v10 readback. Marked wall rendered on the fork. |
-| `droid` • DroidWorks | Indexed, 256 px, single level | 1,140 retail MATs and 10 CMPs across four archives. File tests. |
-| `indy` • Indiana Jones and the Infernal Machine | 16-bit 565, 1555 and 4444 variants. One texture per cel. CND read and same-layout replacement | Source review and synthetic fixtures. Retail files and game playback still need validation. |
-| `openjk` and `fork` • OpenJKDF2 and MotS Fixes | Up to 4096 px and 13 stored levels. Desktop JKGM replacements | A 512 px, ten-level material loaded on the fork. This does not imply ten resident levels or the same support in every upstream build. |
-| `jkzone` • JK Zone and JKWeb | Up to 1024 px, four levels. Build a clean one-archive mod | JKWeb's offline packer reproduced both reference fingerprints. No hosting or transfer. |
-| `grim` • related GrimE format | External CMP, type 3, single level. LAB read | Source and synthetic tests only. Separate engine family. |
-| `custom` | All ten formats including RGB24 and RGBA32, embedded indexed palette option | Interchange and custom readers. Verify your consumer. |
+| Profile | Intended use | Longest side | Stored levels including base |
+| --- | --- | ---: | ---: |
+| `jk` | Retail Jedi Knight, the default | 256 | 4 |
+| `mots` | Retail Mysteries of the Sith | 512 | 4 |
+| `droid` | DroidWorks indexed materials | 256 | 1 |
+| `indy` | Infernal Machine, Jones3D packed color and CND | 256 | 9 |
+| `openjk` | OpenJKDF2 desktop | 4096 | 13 |
+| `fork` | OpenJKDF2 MotS Fixes, including extended JKGM channels | 4096 | 13 |
+| `jkzone` | JK Zone and JKWeb portable mod budget | 1024 | 4 |
+| `grim` | Related Grim Fandango MAT and CMP in original LAB files | 1024 | 1 |
+| `custom` | Explicit layouts for tools and custom readers | 8192 | 14 |
 
-[Format and corpus results](docs/codec.md) cover **6,798 MATs and 42 CMPs** including Light Sith Coda and Starweird materials. Every nonempty sample in that set round-tripped byte-for-byte. The empty MotS `mat/00skyline.mat` is excluded. `mat/01narsky.mat` matches the observed legacy layout and receives a modern-profile warning. [Runtime results](docs/runtime.md) document the two games tested in a specific build of OpenJKDF2-MotS-Fixes and the exact five packages. Original retail executables were not run.
+Use indexed output and the right CMP for the original software renderer. For accelerated rendering start with RGB565 or use ARGB1555 for cutouts. Use one level for skies. In the OpenJK profiles `rgb5551` and `rgba5551` select the high-bit ARGB1555 layout used by the tested GL path. Literal low-bit RGBA5551 is available under `indy` and `custom`. Check UV scale before changing dimensions.
 
-## Workflows and evidence
+## Work headlessly
 
-- [Colormaps](docs/colormaps.md) — Follow a source index through all 64 rows, inspect the blend table, distinguish constant lighting from unchanged indices and transfer art by matching whole light ramps.
-- [Material libraries and repair](docs/archives.md) — Browse GOB, GOO, CND and LAB, extract members, edit a CND copy or verify a sparse repair overlay. The SBX check recovered 28 overstated mip counts without inventing pixels.
-- [RED and Blender-Sith](docs/interop.md) — Resolve model and level dependencies, stage native copies or editor adaptations, verify pixel values and return edited materials from Blender.
-- [CLI, JSON Lines, MCP and JKGM](docs/automation.md) — Use 26 operations, plus a direct image tool in MCP. Run `prism mcp` on demand. The [skill](skills/sith-prism/SKILL.md) supports CLI-only sessions too.
-- [JK Zone staging](docs/zone.md) — Predict the fingerprint of the exact staged content. Keep reports and helper scripts outside the mod.
-- [Comparison](docs/comparison.md) — Compare specific workflows with Matt, Mat16 and MatMaster.
-- [Developer build and tests](docs/build.md) — Install a headless environment or build the Windows studio from source.
+On Windows use `.\prism.exe` in the extracted directory. On Linux or macOS use `./prism`. These examples assume `prism` is on your path and use new destinations.
+
+~~~powershell
+prism profiles
+prism find Res2.gob --search 01wblkhd
+prism inspect 'Res2.gob::mat/01wblkhd.mat'
+prism preview 'Res2.gob::mat/01wblkhd.mat' wall.png --palette 'Res2.gob::misc/cmp/01narsh.cmp' --light 24
+prism convert off.png on.png switch.mat --profile jk --format indexed --palette level.cmp --dry-run
+prism convert off.png on.png switch.mat --profile jk --format indexed --palette level.cmp
+prism proof switch.mat switch.webp --palette level.cmp --fps 4
+prism handoff switch.mat switch-edit --palette level.cmp
+~~~
+
+[Automation guide](docs/automation.md) · [Codex skill](skills/sith-prism/SKILL.md) · [Example MCP configuration](mcp-example.toml)
+
+## Guides and evidence
+
+- [Inside a MAT](docs/codec.md) and [colormap lighting](docs/colormaps.md) cover packed and indexed formats, glow, per-cel fills, blend tables and fitting one texture to multiple scenes.
+- [Libraries and repair](docs/archives.md) covers GOB, GOO, CND, LAB, Dark Forces BM, MatMaster and Mat16 projects, selective rebuilds and repair of overstated mip counts.
+- [JKGM packs](docs/jkgm.md), [JK Zone staging](docs/zone.md) and [controlled engine tests](docs/runtime.md) show how a replacement gets selected and what reaches the screen.
+- [Feature comparison](docs/comparison.md) and [verification](docs/verification.md) distinguish implemented workflows from observed compatibility.
 
 ## Project
 
-Prism is an independent Python 3.12+ implementation. NumPy and Pillow handle pixel operations. PySide6 provides the studio. CLI automation, MCP and the editor bridges share the same material and palette code. The Blender exchange script runs with the consumer's own Python environment.
-
-The project uses the [Apache License 2.0](LICENSE) with the [AI Attribution Addendum](LICENSE-ADDENDUM.md) and [NOTICE](NOTICE) following OpenOutwars. Keep all three together. Dependencies retain their [own license terms](docs/dependencies.md). This is an unofficial tool. Game data and editor applications are not distributed with it.
+Prism is an independent Python 3.12+ implementation with NumPy, Pillow and PySide6. It uses the [Apache License 2.0](LICENSE) with the [AI Attribution Addendum](LICENSE-ADDENDUM.md) and [NOTICE](NOTICE) following OpenOutwars. Keep all three together. Dependencies retain their [own license terms](docs/dependencies.md). This unofficial tool distributes no game data or editor applications.

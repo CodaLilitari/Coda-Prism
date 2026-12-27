@@ -6,14 +6,19 @@ The CLI and JSON Lines paths use NumPy and Pillow without loading Qt. The option
 
 Run `prism --help` and `prism convert --help` for current signatures. CLI positional arguments are listed in order. Image sources go before the output. Use hyphens in CLI names, underscores in JSON and `prism_` plus the JSON name in MCP. For example, `light-audit` becomes `light_audit` and `prism_light_audit`. File-writing operations require a new destination. The desktop Save dialog can explicitly replace a file.
 
+The 47 shared operations use the same argument definitions in all three interfaces.
+
 | Task | Operations |
 | --- | --- |
-| Inspect inputs | `profiles`, `inspect`, `browse`, `audit`, `references` |
-| Produce visual evidence | `preview`, `proof`, `palette`, MCP-only `prism_view` |
-| Author and revise | `convert`, `solid`, `batch`, `unpack`, `rebuild`, `repair` |
-| Work with CMP data | `make_palette`, `tint`, `ramp`, `light_audit`, `remap`, `fill` |
-| Work with archives | `extract`, `pack`, `patch_cnd` |
-| Prepare an exchange | `handoff`, `overrides`, `zone` |
+| Inspect inputs | `profiles`, `inspect`, `browse`, `find`, `audit`, `references` |
+| Produce visual evidence | `preview`, `proof`, `palette`, plus MCP-only `prism_view` |
+| Author and revise | `convert`, `solid`, `batch`, `unpack`, `rebuild`, `repair`, `normalize_alpha`, `bm_import` |
+| Work with physical mips and glow | `export_mip`, `replace_mip`, `emissive`, `split_glow` |
+| Work with CMP data | `make_palette`, `tint`, `ramp`, `light_audit`, `remap`, `fill`, `fit_palettes`, `suggest_palette` |
+| Edit libraries and projects | `extract`, `pack`, `patch_cnd`, `export_library`, `rebuild_library`, `recipe`, `compile_recipe` |
+| Target replacement loaders | `overrides`, `jkgm_signatures`, `jkgm_compile`, `jkgm_coverage`, `jkgm_audit`, `jkgm_preview`, `jkgm_fallback` |
+| Prepare an exchange | `handoff`, `zone`, `zone_bake` |
+| Read local updater state | `update_status` |
 
 The one-shot CLI writes the operation's JSON object to stdout. Exit 0 means success, 1 a reported validation or audit issue, 2 a command error. Argument syntax errors also exit 2 with a usage message on stderr. In PowerShell 7, read JSON with `ConvertFrom-Json` and check `$LASTEXITCODE`. With a portable install substitute `& 'C:\Tools\CodaPrism\prism.exe'` for `prism`.
 
@@ -49,12 +54,12 @@ For a TOML client see [the opt-in example](../mcp-example.toml). Replace the sam
 
 `prism_view` returns a PNG up to 768 pixels on its longest side. For original dimensions use `preview` with an unused output path. For an indexed PNG use `--channel indices` and one tile. Missing external palettes display index numbers as shades of gray.
 
-## Enhanced renderer replacements
+## Verify a replacement
 
 ~~~powershell
+prism jkgm-signatures 'characters.gob::3do/mat/mask.mat' --palette scene.cmp --target fork
 prism overrides 'characters.gob::3do/mat/mask.mat' work/MaskHD --path 3do/mat/mask.mat --palette scene.cmp --name MaskHD --albedo high.png --emissive lamps.png --displacement height.png --strength 0.03
+prism jkgm-coverage work/MaskHD 'characters.gob::3do/mat/mask.mat' --path 3do/mat/mask.mat --palettes scene.cmp night.cmp
 ~~~
 
-Stage the pack against the **original** engine lookup path and original MAT. The new folder contains `jkgm/materials/MaskHD/metadata.json` and per-cel PNG maps. A single still can serve all cels. Animated inputs need one frame per cel. Supply maps at a common resolution. Without a replacement albedo, Prism decodes the original base image. Repeated signatures select path-only matching for the pack to avoid ambiguity.
-
-The implementation follows the [desktop replacement loader](https://github.com/CodaLilitari/OpenJKDF2-MotS-Fixes/blob/09813a941623ae73ec92409c42131b658932d504/src/Platform/GL/jkgm.cpp). Indexed signatures depend on the palette, transparency flag and original pixels. A byte-level test is distinct from observing a particular build load the pack. For browser and network mod staging, see [JK Zone](zone.md).
+Compare the path, cel and signature matches per scene. Check [JKGM](jkgm.md) before staging a pack and [JK Zone](zone.md) before sharing a mod. The [update](updates.md) subcommands for downloads, installation, preferences and rollback stay outside the MCP and JSON Lines registry. `prism_update_status` only reads local state.

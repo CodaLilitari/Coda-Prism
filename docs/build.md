@@ -22,18 +22,17 @@ For a minimal cross-platform source install, use `python -m pip install .` in a 
 ## Verification and packaging
 
 ~~~powershell
-& $python -m pytest -q
 & $python -m ruff check --no-cache prism bridges tools tests
-& $python -m PyInstaller --workpath "$work\build" --distpath "$work\dist" windows.spec
-$dist = "$work\dist\CodaPrism"
-& $python tools/bundle_notices.py "$dist\THIRD-PARTY"
-Copy-Item -LiteralPath 'LICENSE','LICENSE-ADDENDUM.md','NOTICE','README.md','mcp-example.toml','docs','skills' -Destination $dist -Recurse
-$env:PRISM_TEST_EXE = "$dist\prism.exe"
-& $python -m pytest tests/test_mcp.py -q -s
+& $python -m ruff format --no-cache --check prism bridges tools tests
+& $python -m pytest -q
+# Use the 40-character revision of the clean source tree.
+& $python -B tools/build_release.py "$work\artifact" $commit windows-x64
 ~~~
 
-Use fresh paths for each build. The spec emits a windowed launcher and a console launcher that share libraries. The executable names select their entry points. Retain both names, the Qt DLLs and plugins in `_internal`, and the notices. See [dependency notices](dependencies.md) for offline packaging.
+Build on the native target. Use a fresh directory outside the source tree each time. The supported targets are `windows-x64`, `windows-arm64`, `linux-x64`, `linux-arm64`, `macos-x64` and `macos-arm64`. The historical filenames `windows-requirements.txt` and `windows.spec` now cover all six. See [the native workflow](https://github.com/CodaLilitari/Coda-Prism/blob/main/.github/workflows/portable.yml) for Linux system libraries and the Intel Mac build of cryptography using Rust and Homebrew OpenSSL 3 with static linking. All other native environments install wheels.
 
-The full local test run passed 63 tests and 206 subtests with both optional components installed. The MCP test launches an actual stdio process, lists all 27 tools and checks conversion, inspection, image content, CMP generation, light rows and refusal of an overwrite. The refusal produces an expected error on stderr. The GUI test runs the application's own widgets without taking over the desktop. The packaged studio also supports `--studio-proof OUTPUT.png` to save the built-in study view to a fresh path.
+The build script runs the source tests and PyInstaller, collects [dependency notices](dependencies.md), archives the application, re-extracts it, checks the file tree and launches the extracted GUI, CLI and MCP. It verifies a studio capture, a 1555 conversion and a MAT readback. The real MCP client enumerates 48 tools and exercises image content, a rejected overwrite, palette lighting, library exchange, pack coverage and Zone output. The expected refusal can produce an error on stderr. The final tree is checked again before writing the archive receipt to `out/`. On Mac the bundle also passes through `codesign --verify --deep --strict`. Receipts identify a build by commit, target, archive SHA-256 and installed tree hash. Signing the stable [update manifest](updates.md) is a separate publisher step.
 
-For external validation, follow [editor interchange](interop.md) and the [controlled engine test](runtime.md). These require separate tools and user-owned game resources. Keep local reports, paths and captures outside source and public packages. The retail corpus and any generated workspaces are not test dependencies.
+The packaged windowed launcher accepts `--studio-proof NEW.png` for an independent screenshot of its original study. Keep both launchers, shared libraries, Qt plugins and notices together.
+
+For external validation see [file verification](verification.md), [editor interchange](interop.md) and the [controlled engine test](runtime.md). These use separate tools and user-owned resources. Keep reports, captures, paths and editing workspaces outside the checkout and distribution.

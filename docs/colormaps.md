@@ -42,3 +42,24 @@ In CMP v30 the 64-byte header contains flags at offset 8 and tint floats at 12. 
 
 Cross-checks included the [RED colormap reader and tint writer](https://github.com/CodaLilitari/RED/blob/red/main/src/core/src/assets/cmp.cpp) (blob `a6659bfbe4755034bd3c253618f8779eaa12809e`), [Blender-Sith material writer](https://github.com/CodaLilitari/blender-sith/blob/v1.4.1-coda.1/sith/material/matWriter.py), the [engine reader](https://github.com/CodaLilitari/OpenJKDF2-MotS-Fixes/blob/09813a941623ae73ec92409c42131b658932d504/src/Engine/rdColormap.c) and the indexed software raster path in `rdZRaster_ngon.h`. The differences in terminology are intentional.
 
+## Find a plausible palette
+
+~~~powershell
+prism suggest-palette 'Res2.gob::mat/01wblkhd.mat' Res2.gob --limit 6 --output choices.png
+prism palette 'Res2.gob::misc/cmp/01narsh.cmp' narsh.gpl
+~~~
+
+The comparison ranks actual visible indices for the chosen cel. It measures strongly magenta pixels, differences between neighboring colors, distinct indices collapsing to the same color and a shared numeric filename prefix. This can help narrow the search in a mixed library. A deliberately pink or high-contrast texture can confound the estimate. Check the actual scene. Export a selected row as a swatch PNG, JASC `.pal`, Adobe `.act`, GIMP `.gpl` or 6-bit `.vga` palette. These color files alone do not store the Sith light and blend tables.
+
+## Fit one MAT to several scenes
+
+~~~powershell
+prism fit-palettes wall.mat reference.cmp review a.cmp b.cmp c.cmp --dry-run
+prism fit-palettes wall.mat reference.cmp review a.cmp b.cmp c.cmp
+~~~
+
+Choose 1–32 complete target CMPs. For each source index Prism compares 64 RGB triplets with the lighting ramp of every eligible destination index in each scene. It minimizes the **worst scene** root mean square error for that index. Ties favor lower summed squared error, then the unchanged index. By default the destination must keep the same class in every scene, distinguishing changing ramps, constant black and constant nonblack. Keyed textures reserve the original key and zero. If no legal mapping exists, narrow the choice of scenes before relaxing the lighting constraint.
+
+The result is one indexed MAT, `report.json` and `comparison.png`. The chosen cel controls the comparison image. All stored mips and fills are processed, and a shared texture counts once. Inspect the before and after values for each scene. A more consistent worst case can sacrifice the exact match in one scene.
+
+For `Res2.gob::mat/01wblkhd.mat` with `01narsh` as reference, the seven targets were `01narsh`, `03house`, `04farm`, `06baron`, `10cargo`, `15maw` and `dflt`. An independent calculation over the raw CMP tables confirmed the worst single-index ramp error fell from **117.9065** to **4.2162** on a 0–255 scale. The fit changed 101 of 21,760 visible texels over all levels. The output MAT SHA-256 was `15e84f5b82df1c4c9f5b892ac1763919a903603911f1861de3d61fe0edab275b`. This is one texture. A color-cast set on the same source changed the worst error from 39.1463 to 33.8984. Deliberate scene tints deserve a visual check.

@@ -72,8 +72,16 @@ python -B -m bridges.check_consumers --red "$redAgent" --addon "$sith" --python 
 
 The check generates eight original test cases and optionally accepts an additional loose MAT and `--palette`. It checks native indexed transparency, a nonzero key, solid cels, RGB24, RGB565, RGBA1555, RGBA4444 and RGBA32. It compares every top-level RGBA pixel against RED's PNG, the direct Blender export, and another export after reopening the packed file in a separate process. The report includes absolute local paths. Test output files are temporary.
 
-The Windows check with RED 0.11.0, Blender-Sith 1.4.1 and `bpy` 5.1.2 included a local 256 × 256 Starweird material. All 15 cels across the nine cases matched at full resolution. Blender-Sith read all 54 stored mip payloads back with matching hashes. These checks cover editor interchange. In-game rendering and resource selection require separate verification.
+The Windows check with RED 0.11.0, Blender-Sith 1.4.1-coda.1 and `bpy` 5.1.2 included a local 256 × 256 Starweird material. All 15 cels across the nine cases matched at full resolution. Blender-Sith read all 54 stored mip payloads back with matching hashes. These checks cover editor interchange. In-game rendering and resource selection require separate verification.
 
 The reopening check matters for alpha. On that Blender build, a newly allocated image could hold transparent pixels in memory yet pack as a 24-bit RGB PNG. The bridge pre-binds RGBA image buffers before import so the packed file retains cutouts.
 
 The implementation follows the [RED material reader](https://github.com/CodaLilitari/RED/blob/89920ffbd162b5e93af9049d91e911071f7a249e/src/core/src/assets/mat.cpp), [RED resource lookup](https://github.com/CodaLilitari/RED/blob/89920ffbd162b5e93af9049d91e911071f7a249e/src/core/src/assets/resource_locator.cpp), [Blender-Sith importer](https://github.com/CodaLilitari/blender-sith/blob/v1.4.1-coda.1/sith/material/mat.py) and [Blender-Sith exporter](https://github.com/CodaLilitari/blender-sith/blob/v1.4.1-coda.1/sith/material/matExporter.py). Both tools stay in their own installations.
+
+## Start in RED
+
+[RED's optional Prism bridge](https://github.com/CodaLilitari/RED/blob/0beb220ebc201c80b8209e81b0393f8332d8da0a/docs/prism.md) is available in builds containing that change. In **Material Picker** select a material, or in **Model Studio → UVs** load the material for a selected slot. Choose **Prism…**. **Save GOB…** writes an independent review copy. **Save and open…** also opens the copy in Prism. Select a trusted `prism.exe` or `prism` CLI per session, or set `RED_PRISM` to its absolute path before starting RED.
+
+The package captures the selected bytes and, where applicable, the project or loose preview CMP as `misc/cmp/preview.cmp`. A selected archive can differ from the project's effective override. Check the original path before building a replacement. Save a new MAT in Prism, then point **Loose MAT** at it and **Load material** to inspect the UVs in RED. Neither the loaded model nor the project is rewritten during review.
+
+A compiled RED bridge check captured `Res2.gob::mat/01wblkhd.mat` and its `01narsh.cmp`. The resulting two-member GOB had SHA-256 `4b993baad0919a9d439a2b4fb6bcc320f189e15c1c4257b5c22c9faa2e8f1742`. Prism's studio opened the 128 × 128 wall and chose the enclosed preview CMP. This checks the generated package and its interpretation separately from interactive editor use.

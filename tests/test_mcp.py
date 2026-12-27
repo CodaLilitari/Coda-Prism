@@ -40,6 +40,68 @@ async def drive(root):
         assert not made.is_error, made.content
         trace = await client.call_tool("prism_ramp", {"source": cmp_path, "index": 255})
         assert not trace.is_error and len(trace.structured_content["rgb"]) == 64
+
+        async def call(op, **kwargs):
+            r = await client.call_tool("prism_" + op, kwargs)
+            assert not r.is_error, (op, r.content)
+            return r.structured_content
+
+        assert (await call("update_status"))["current"]
+        plane = str(root / "plane.bmp")
+        assert (await call("export_mip", source=out, output=plane, mip=2))[
+            "bmp_bits"
+        ] == 16
+        planned = await call(
+            "replace_mip",
+            source=out,
+            output=str(root / "new.mat"),
+            image=plane,
+            mip=2,
+            dry_run=True,
+        )
+        assert planned["byte_exact"] and not (root / "new.mat").exists()
+        kit = root / "exchange"
+        transfer = await call("handoff", source=out, output=str(kit))
+        assert (kit / "sith_exchange.py").is_file() and (
+            kit / transfer["material"]
+        ).is_file()
+        pack = str(root / "HD")
+        await call("overrides", source=out, output=pack, albedo=src)
+        audit = await call(
+            "jkgm_coverage", source=pack, base=out, targets=["fork", "openjk"]
+        )
+        assert audit["ok"] and audit["targets"]["fork"]["totals"]["signature"] == 1
+        stage = str(root / "mp")
+        result = await call(
+            "zone_bake", source=pack, members={"mat/example.mat": out}, output=stage
+        )
+        assert result["verified"] == 1 and not result["transferred"]
+        archive = str(root / "mp" / result["archive"])
+        assert (await call("find", source=archive, min_mips=3))["total"] == 1
+        extracted = str(root / "project")
+        await call("export_library", source=archive, output=extracted, style="mat16s")
+        assert (
+            await call(
+                "rebuild_library", source=extracted, output=str(root / "copy.gob")
+            )
+        )["byte_exact"] == 1
+        indexed = str(root / "indexed.mat")
+        await call(
+            "convert",
+            sources=[src],
+            output=indexed,
+            palette=cmp_path,
+            format="indexed",
+            diffusion=True,
+        )
+        await call(
+            "fit_palettes",
+            source=indexed,
+            source_palette=cmp_path,
+            output=str(root / "fit"),
+            palettes=[cmp_path],
+        )
+        assert (root / "fit" / "report.json").is_file()
         bad = await client.call_tool("prism_convert", {"sources": [src], "output": out})
         assert bad.is_error
         print("Verified", len(catalog.tools), "tools via stdio")

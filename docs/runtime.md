@@ -32,4 +32,29 @@ The engine kit reported source commit `09813a941623ae73ec92409c42131b658932d504`
 | MotS `prism.goo` indexed | `697b3f19b4016ff63cb2fd4c7a4e72df92eab70076fdf9b52b1fc00772d326cc` |
 | JK `long.gob` RGB565 | `ad82edaa43f9ab8a663f67f5b6ce9fe6dc625b4e6a7f1841823339fd3d6df089` |
 
-A visible extended material establishes that this build could load the longer file. It does not show the engine sampling all ten levels. Changing the base resolution affected the apparent scale on the wall. Check UVs when changing MAT dimensions, or use a renderer replacement for a higher-resolution treatment of an existing surface. These observations do not cover the original retail executables, the old indexed software rasterizer, JKGM activation, browser rendering or network transfer.
+A visible extended material establishes that this build could load the longer file. It does not show the engine sampling all ten levels. Changing the base resolution affected the apparent scale on the wall. Check UVs when changing MAT dimensions, or use a renderer replacement for a higher-resolution treatment of an existing surface. These observations do not cover the original retail executables, the old indexed software rasterizer, browser rendering or network transfer.
+
+## Which 5551 layout reaches the screen?
+
+Use the same Jedi Knight camera, procedural marker, classic GL build and RGB565 control. The colors below are measured at pixel (160, 110). Mean absolute error is measured across RGB channels of the whole frame on a 0–255 scale.
+
+| Upload input | Pixel RGB | Mean absolute error vs RGB565 |
+| --- | --- | ---: |
+| RGB565 | 11, 111, 117 | 0 |
+| High-bit 1555 with texture bit 0 clear | 66, 117, 117 | 11.8913 |
+| Same words, only bit 0 set | 11, 113, 117 | 0.3263 |
+| Literal low-bit RGBA5551, bit 0 set | 0, 0, 0 | 47.6156 |
+
+The active [upstream GL upload](https://github.com/shinyquagsire23/OpenJKDF2/blob/c2bacb4fd4ec8df390c3080ba879764a53c0d403/src/Platform/GL/std3D.c) and [fork upload](https://github.com/CodaLilitari/OpenJKDF2-MotS-Fixes/blob/d6aa6b392117690fda995cad65ae301303366bb5/src/Platform/GL/std3D.c) use `GL_UNSIGNED_SHORT_1_5_5_5_REV` in the alpha branch. The literal 5-5-5-1 upload is disabled there. The [JKWeb 16-bit conversion](https://github.com/tristamus/OpenJKDF2/blob/5e3aa80b3c0ddf425959f892df35450f3ec8e617/src/Platform/GL/std3D.c) also reads bit 15. This is why Prism resolves both 5551 aliases to flagged ARGB1555 for the OpenJK targets. The test emphasizes channel selection. It does not establish every surface's blending behavior.
+
+The 0.2 fixture `jk_1555` uses mode 1, flag 1. MAT SHA-256 is `51be4eab3eb40d2906514af351a915c31940e219d2742adfa8d2e4c95dacd129`. GOB SHA-256 is `bb70ba26160bd807a391a8677ed29fea8b3343501b9adf3abf37b358ec09c554`.
+
+## Prove a JKGM match
+
+The fixture generator builds `jkgm_positive` and `jkgm_negative` from `mat/01wblkhd.mat` and `01narsh.cmp`. Neither has a path fallback. Use each as the startup directory with JKGM enabled. Both runs use the same replacement image. The only metadata change is the final digit of the texture identifier, from `fd1e4741749b3e839d49b09cd12ed7bc` to `fd1e4741749b3e839d49b09cd12ed7bd`.
+
+- The matching run showed the marker, RGB (12,112,116) at the sample pixel. Its mean absolute error was 0.9525 against the RGB565 marker and 68.3289 against stock. Captured PNG SHA-256 was `816c1a1e276e7fd57d31ec331bbe684f602330275f5ec436bb42e5ffe2a43142`.
+- The altered ID returned a byte-identical stock PNG, SHA-256 `01dcc1903fa3718276bda914db9321aa25b18f45a3aac1ba45af918d1db45573`.
+- `zone_fallback` rebaked the matching pack. Its GOB matched the direct RGB565 GOB above. The captured PNG matched the directly encoded RGB565 run, SHA-256 `4872aee02129406d0d5b3235feee18d520edf32a1de5ccb935be107f9c27b576`.
+
+These runs establish selection of the base signature on the named fork build. They do not establish independent shader output for each PBR channel. Reproduce the inputs with [the fixture generator](https://github.com/CodaLilitari/Coda-Prism/blob/main/tools/engine_fixture.py), using your own game archives.

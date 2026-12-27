@@ -1,4 +1,4 @@
-"""Create the original marker and five small local engine fixtures described in docs/runtime.md."""
+"""Create local marker fixtures for the controlled checks in docs/runtime.md."""
 
 import argparse
 import json
@@ -35,6 +35,57 @@ def generate(output, jk, mots):
                 )
                 package = ops.zone([path], str(root / key), game=game)
                 results[key] = {"mat": mat["sha256"], "package": package["sha256"]}
+        from prism.core import digest
+
+        path = str(root / "materials/jk_1555/01wblkhd.mat")
+        flagged = ops.convert(
+            [str(marker)], path, profile="fork", format="rgb5551", mips=4
+        )
+        results["jk_1555"] = {
+            "mat": flagged["sha256"],
+            "package": ops.zone([path], str(root / "jk_1555"))["sha256"],
+        }
+        source = f"{jk}::mat/01wblkhd.mat"
+        cmp = f"{jk}::misc/cmp/01narsh.cmp"
+        for case in ("positive", "negative"):
+            dest = root / ("jkgm_" + case)
+            ops.overrides(
+                source,
+                str(dest),
+                cmp,
+                albedo=str(marker),
+                matching="signature",
+                name="PrismProof",
+            )
+            file = dest / "jkgm/materials/PrismProof/metadata.json"
+            data = file.read_bytes()
+            sig = json.loads(data)["materials"][0]["replaces_signatures"][0]
+            if case == "negative":
+                # Change one nibble of the reference. Neither control has a path fallback.
+                new = sig[:-1] + format(int(sig[-1], 16) ^ 1, "x")
+                data = data.replace(sig.encode(), new.encode(), 1)
+                file.write_bytes(data)
+            audit = ops.jkgm_coverage(str(dest), source, cmp, targets=["fork"])
+            if audit["ok"] != (case == "positive"):
+                raise ValueError("Unexpected replacement binding")
+            results[case] = {
+                "metadata_sha256": digest(data),
+                "source_signature": sig,
+                "match": audit["targets"]["fork"]["scenes"][0]["matches"][0]["match"],
+            }
+        zone = ops.zone_bake(
+            str(root / "jkgm_positive"),
+            {"mat/01wblkhd.mat": source},
+            str(root / "zone_fallback"),
+            palette=cmp,
+        )
+        if zone["sha256"] != results["jk_rgb565"]["package"]:
+            raise ValueError("Mismatch between the baked and direct marker")
+        results["zone_fallback"] = {
+            "package": zone["sha256"],
+            "fingerprint": zone["mod_fingerprint"],
+        }
+
         large = root / "large.png"
         art.resize((512, 512), Image.Resampling.NEAREST).save(large)
         path = str(root / "materials/jk_extended/01wblkhd.mat")
@@ -42,8 +93,6 @@ def generate(output, jk, mots):
         archive = root / "jk_extended/long.gob"
         archive.parent.mkdir()
         ops.pack(str(archive), {"mat/01wblkhd.mat": path})
-        from prism.core import digest
-
         results["jk_extended"] = {
             "mat": mat["sha256"],
             "package": digest(archive.read_bytes()),

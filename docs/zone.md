@@ -28,3 +28,20 @@ Both CLI runs used the synthetic 8 × 8 indexed `wall.mat` fixture in `tests/tes
 | --- | --- |
 | `prism.gob` | `5489d3eb75c678822ffaf6fe8c81355ff52fed1c2f46f6708a173eef70135dcb` |
 | `prism.goo` | `0751a5491e32af61b63a6c398e3ae6640fa406810f449fef0579ae5f6206b25f` |
+
+## Bake JKGM for an ordinary mod
+
+The [Tristamus web-mp game importer](https://github.com/tristamus/OpenJKDF2/blob/5e3aa80b3c0ddf425959f892df35450f3ec8e617/packaging/wasm/index.html#L9270-L9348) keeps a specific loose MotS `jkgm/materials/saber19` set. Its metadata filter admits the four `3rdflsh_` colors (red, yellow, green and blue), `bry_e11`, `bry_flsh`, `repeat_flsh`, `bow_flsh`, `conc_flsh` and `radicon`. The PNGs must be directly inside the pack directory. This is a game resource import path. Putting a general JKGM pack in a GOO does not make it load through this filter.
+
+For ordinary textures, map each intended engine path to its base MAT. PowerShell 7.3+ preserves these JSON argument quotes.
+
+~~~powershell
+$members = '{"mat/01wblkhd.mat":"Res2.gob::mat/01wblkhd.mat"}'
+$cmp = 'Res2.gob::misc/cmp/01narsh.cmp'
+prism zone-bake work/Relay $members ModFolder --target fork --game jk --palette $cmp --dry-run
+prism zone-bake work/Relay $members ModFolder --target fork --game jk --palette $cmp
+~~~
+
+`--target` identifies the **source** JKGM dialect. `--game mots` selects GOO output. Review the lost channels per MAT and retain the [editable maps](jkgm.md). Automatic format selection uses RGB565 or high-bit ARGB1555 for cutouts. This workflow builds an ordinary archive and leaves the original pack intact.
+
+In a Node check of the pinned web scripts, a generated `3do/mat/bry_e11.mat` flash replacement survived the restricted importer as one metadata entry and two PNGs. For the ordinary wall marker, the same revision's JS packer returned `c3a80600c7de5c5bf1177451b6adb0d439bad03426934d6cf069651b8fbf358b` for the mod folder. The GOB was byte-identical to the direct RGB565 package and produced the same image in the [native fork](runtime.md). These checks cover script behavior, archive contents and a native renderer. They leave browser rendering and live transfers untested.

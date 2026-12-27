@@ -53,7 +53,7 @@ target with `prism.core.check(doc, "jk")` or the relevant profile.
   key is needed per cel. For indexed and RGB textures, `True` always
   reserves the key and `False` discards input opacity.
 - **Packed output.** `rgb565`, `rgb555`, `rgb24`, `rgba1555`, `rgba4444`,
-  `abgr1555`, `abgr4444`, `rgba5551` and `rgba32` use little-endian words. For example,
+  `abgr1555`, `abgr4444`, `rgba5551`, `rgba4444low`, `rgba32low` and `rgba32` use little-endian words. For example,
   an opaque red pixel becomes `FC00` in `rgba1555` and `801F` in
   `abgr1555`. In `rgba5551`, alpha occupies the least significant bit.
   The RGBA and ABGR formats use their own alpha channel. For both keyed and
@@ -127,9 +127,8 @@ and successful image decoding. It does not test appearance in the games.
   MotS, the embedded v10 palette, and a sample disc CMP for DroidWorks.
   Choosing a diagnostic palette does not identify the intended palette
   for every scene.
-- Jones and Grim compatibility here relies on source layouts and
-  synthetic fixtures. The corpus above contains no retail files from
-  those games.
+- The separate [demo and plane checks](verification.md) extend this sample with
+  747 Infernal Machine materials and 103 Grim Fandango materials.
 
 ### Input SHA-256
 
@@ -166,3 +165,23 @@ No game assets accompany these identifiers.
   distinguishes compact and ordinary first records.
 - [Microsoft's V4 bitmap header](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-bitmapv4header)
   distinguishes unused BI_RGB bytes from explicit masks.
+
+## Replace only one stored plane
+
+~~~powershell
+prism export-mip door.mat detail.png --cel 1 --mip 2 --palette scene.cmp
+prism replace-mip door.mat detail.png revised.mat --cel 1 --mip 2 --palette scene.cmp --dry-run
+prism replace-mip door.mat detail.png revised.mat --cel 1 --mip 2 --palette scene.cmp
+~~~
+
+This uses unlit values. Cel and mip numbers are zero based. The edit must match the stored dimensions. Read `affected_cels` first. One physical texture may supply more than one cel. The other mip levels stay untouched. To regenerate a chain from a new base use `convert`.
+
+Indexed exports preserve numbers. PNG carries the transparency key. Indexed BMP retains the indices while the original MAT supplies the key. On return Prism checks the palette and transparency of the used entries. Use `--indices` only for a deliberate transfer of raw palette numbers. A truecolor edit of an indexed plane requires its CMP. RGB565 and ARGB1555 BMPs use explicit 16-bit masks. Keyed RGB uses a 32-bit V4 BMP so the cutout survives. Use `--bmp-alpha` to interpret the otherwise reserved byte of older 32-bit BMPs as opacity.
+
+For a new encode, `--magenta` treats exactly RGB (255, 0, 255) as transparent. Indexed output offers 8 × 8 ordered `--dither` within a lighting class or `--diffusion` for Pillow Floyd–Steinberg error diffusion. Use one method at a time. A different CMP can change fullbright behavior even if the brightest colors look identical.
+
+## Alpha and glow
+
+Use `prism normalize-alpha old.mat flagged.mat --dry-run` when preparing an OpenJKDF2 cutout. It can repair a missing texture flag or rotate literal RGBA5551 words into high-bit ARGB1555. Choose the engine before changing anything. Infernal Machine can use literal low-bit alpha with a mode-2 descriptor and a clear texture flag. See [measured rendering](runtime.md).
+
+Mat16 flag 2 uses the alpha field for a glow mask. Treating it as opacity will erase unlit details. `prism emissive art.png lit.mat --mask lamps.png` writes that extension and downsamples color and mask independently. `prism split-glow lit.mat separated --all-mips` produces albedo, mask, emission and a lighting study. For indexed art supply `--palette scene.cmp`. In that case emission comes from constant, nonblack CMP entries, excluding transparent pixels. For OpenJKDF2 use [JKGM](jkgm.md) to carry separate emissive artwork.
