@@ -1,0 +1,6 @@
+interface:
+  display_name: "Coda Prism"
+  short_description: "Inspect, edit and validate Sith game materials"
+  brand_color: "#AC96FF"
+  default_prompt: "Use $sith-prism to inspect the selected MAT, verify its palette and mip levels, and prepare a retail-safe copy in a new folder."
+

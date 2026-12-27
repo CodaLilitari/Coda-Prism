@@ -1,0 +1,409 @@
+"""File-independent policy and image pipeline shared by every frontend."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import math
+import os
+import tempfile
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageChops, ImageOps, ImageSequence
+
+from . import archives, codec
+
+IMAGE_EXT = (
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".bmp",
+    ".gif",
+    ".tga",
+    ".tif",
+    ".tiff",
+    ".webp",
+    ".dds",
+    ".ico",
+)
+ARCHIVES = archives.ARCHIVE_SUFFIXES
+JK = ("indexed", "rgb565", "rgba1555")
+
+
+@dataclass(frozen=True)
+class Profile:
+    title: str
+    formats: tuple[str, ...]
+    edge: int
+    levels: int
+    frames: int = 16
+    pot: bool = True
+    kind: int = 2
+    note: str = ""
+
+
+PROFILES = {
+    "jk": Profile("Jedi Knight  ·  Retail", JK, 256, 4),
+    "mots": Profile("Mysteries of the Sith  ·  Retail", JK, 512, 4),
+    "droid": Profile(
+        "DroidWorks",
+        ("indexed",),
+        256,
+        1,
+        note="Single level matches inspected disc textures. Game rendering untested.",
+    ),
+    "indy": Profile(
+        "Infernal Machine",
+        ("rgb565", "rgba1555", "rgba4444", "abgr1555", "abgr4444"),
+        256,
+        9,
+        note="Jones3D uses one sequential texture per cel.",
+    ),
+    "openjk": Profile(
+        "OpenJKDF2",
+        JK,
+        4096,
+        13,
+        note="Use a build with disk mip tail support for more than four levels.",
+    ),
+    "jkzone": Profile(
+        "JK Zone  ·  JKWeb",
+        JK,
+        1024,
+        4,
+        note="Web size budget is a Prism preset. Confirm capacity on the deployed client.",
+    ),
+    "fork": Profile(
+        "OpenJKDF2  ·  MotS Fixes",
+        JK,
+        4096,
+        13,
+        note="Longer chains can be read from disk. Only resident levels render.",
+    ),
+    "grim": Profile(
+        "Grim Fandango  ·  Grime",
+        ("indexed",),
+        1024,
+        1,
+        64,
+        False,
+        3,
+        "Related format. Use a matching CMP.",
+    ),
+    "custom": Profile(
+        "Custom  ·  Extended MAT",
+        tuple(codec.FORMATS),
+        8192,
+        14,
+        256,
+        False,
+        note="For tools and custom readers. Runtime support varies.",
+    ),
+}
+
+
+@dataclass(frozen=True)
+class Options:
+    profile: str = "jk"
+    format: str = "rgb565"
+    mips: int = 0
+    resize: str = "reject"
+    dither: bool = False
+    threshold: int = 128
+    key: int = 0
+    magenta: bool = False
+    fullbright: str = "allow"
+    transparent: bool | None = None
+    embedded: bool = False
+
+
+def profile(name):
+    if name not in PROFILES:
+        raise ValueError(
+            f"Unknown profile {name!r}. Choose from {', '.join(PROFILES)}."
+        )
+    return PROFILES[name]
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def save_bytes(output, data, overwrite=False):
+    """Publish a complete file. An existing file requires explicit opt-in."""
+    dest = Path(output)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as stream:
+        tmp = Path(stream.name)
+        try:
+            stream.write(data)
+        except BaseException:
+            stream.close()
+            tmp.unlink(missing_ok=True)
+            raise
+    try:
+        if overwrite:
+            os.replace(tmp, dest)
+        else:
+            # Atomic, including when another client creates dest after planning.
+            if os.name == "nt":
+                os.rename(tmp, dest)
+            else:
+                os.link(tmp, dest)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return {"output": str(dest.resolve()), "bytes": len(data), "sha256": digest(data)}
+
+
+@contextmanager
+def new_directory(output):
+    dest = Path(output).resolve()
+    if dest.exists():
+        raise FileExistsError(f"Choose an unused output directory: {dest}")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dest.parent) as d:
+        stage = Path(d) / "content"
+        stage.mkdir()
+        yield stage
+        if dest.exists():
+            raise FileExistsError(dest)
+        stage.rename(dest)
+
+
+def json_bytes(data):
+    return (
+        json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+    ).encode()
+
+
+def png(image):
+    buf = io.BytesIO()
+    image.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def palette_for(source=None):
+    if not source:
+        return None
+    data = archives.read_bytes(source)
+    if data.startswith(b"JASC-PAL"):
+        lines = data.decode("ascii").splitlines()
+        if lines[1:3] != ["0100", "256"]:
+            raise ValueError("Expected JASC-PAL 0100 with 256 entries")
+        rows = tuple(tuple(map(int, line.split())) for line in lines[3:259])
+        if len(rows) != 256 or any(
+            len(c) != 3 or min(c) < 0 or max(c) > 255 for c in rows
+        ):
+            raise ValueError("Invalid JASC-PAL triplets")
+        return codec.Palette(rows)
+    return codec.read_cmp(data)
+
+
+def images_from(source, palette=None, bmp_alpha=False):
+    data = archives.read_bytes(source)
+    if data[:4] == b"MAT ":
+        mat = codec.read_mat(data)
+        if mat.bpp == 8 and not (palette or mat.palette):
+            raise ValueError("Select the source CMP before converting an indexed MAT.")
+        return decode_all(mat, palette)
+    if data[:2] == b"BM" and bmp_alpha:
+        return [codec.bmp_image(data, use_reserved=True)]
+    with Image.open(io.BytesIO(data)) as im:
+        out = []
+        for frame in ImageSequence.Iterator(im):
+            if (
+                len(out) >= 256
+                or (len(out) + 1) * frame.width * frame.height > 64 * 1024**2
+            ):
+                raise ValueError(
+                    "Use at most 256 cels and 64 megapixels per operation."
+                )
+            out.append(ImageOps.exif_transpose(frame.convert("RGBA")))
+        return out
+
+
+def decode_all(mat, palette=None):
+    if (
+        sum(
+            mat.textures[c.texture].width * mat.textures[c.texture].height
+            if c.texture is not None
+            else 1024
+            for c in mat.cels
+        )
+        > 64 * 1024**2
+    ):
+        raise ValueError(
+            "Open an individual cel instead of decoding more than 64 megapixels."
+        )
+    return [mat.image(i, palette=palette, light=None) for i in range(len(mat.cels))]
+
+
+def check(mat, name="jk"):
+    cfg = profile(name)
+    errors, warnings = [], []
+    if mat.version != 50:
+        errors.append(f"Expected MAT version 50, found {mat.version}")
+    if mat.kind != cfg.kind and not (
+        mat.kind == 0 and name not in ("indy", "grim") or name == "custom"
+    ):
+        errors.append(f"MAT type {mat.kind} is outside this profile")
+    if mat.format not in cfg.formats:
+        errors.append(f"{mat.format} is outside this profile")
+    if not (1 <= len(mat.cels) <= cfg.frames):
+        errors.append(f"Use 1–{cfg.frames} cels")
+    if name == "indy" and (
+        len(mat.cels) != len(mat.textures)
+        or any(c.texture != i for i, c in enumerate(mat.cels))
+    ):
+        errors.append("Jones3D expects a one-to-one sequence of cels and textures")
+    for i, t in enumerate(mat.textures):
+        if cfg.pot and any(d & (d - 1) for d in (t.width, t.height)):
+            errors.append(f"Texture {i} needs power-of-two dimensions")
+        if max(t.width, t.height) > cfg.edge:
+            errors.append(f"Texture {i} exceeds the {cfg.edge}px preset")
+        if len(t.levels) > cfg.levels:
+            errors.append(
+                f"Texture {i} has {len(t.levels)} levels, preset permits {cfg.levels} including base"
+            )
+        if (
+            name in ("indy", "jk", "mots", "jkzone", "droid")
+            and len(t.levels) > min(t.width, t.height).bit_length()
+        ):
+            errors.append(f"Texture {i} has levels past the short axis")
+        if mat.bpp == 8 and t.transparent and t.key and name != "custom":
+            warnings.append(
+                f"Texture {i} uses a nonzero key. Some consumers always key index zero."
+            )
+    if name == "mots" and any(max(t.width, t.height) > 256 for t in mat.textures):
+        warnings.append(
+            "Some stock MotS textures exceed 256 px. Verify UV scale and renderer support."
+        )
+    if mat.bpp > 8 and name in ("jk", "mots"):
+        warnings.append(
+            "Use an accelerated renderer with true-color support. Software targets need an indexed edition."
+        )
+    if cfg.note:
+        warnings.append(cfg.note)
+    return {"profile": name, "ok": not errors, "errors": errors, "warnings": warnings}
+
+
+def prepare(frames, opt):
+    cfg = profile(opt.profile)
+    if not 1 <= len(frames) <= cfg.frames:
+        raise ValueError(f"Use 1–{cfg.frames} cels for {cfg.title}.")
+    if opt.format not in cfg.formats:
+        raise ValueError(f"{cfg.title} supports {', '.join(cfg.formats)} in Prism.")
+    if opt.resize not in ("reject", "nearest", "pad", "down"):
+        raise ValueError("Resize must be reject, nearest, pad or down")
+    if not 0 <= opt.threshold <= 255 or not 0 <= opt.key <= 255:
+        raise ValueError("Threshold and index must be between 0 and 255.")
+    if opt.embedded and (opt.profile != "custom" or opt.format != "indexed"):
+        raise ValueError("Embedded palettes require custom indexed output.")
+
+    def target(x):
+        if opt.resize == "reject":
+            if x > cfg.edge or (cfg.pot and x & (x - 1)):
+                raise ValueError(
+                    f"Choose a resize mode for this source (limit {cfg.edge}px"
+                    + (", power of two)." if cfg.pot else ").")
+                )
+            return x
+        if opt.resize == "pad":
+            n = 1 << (x - 1).bit_length()
+            if n > cfg.edge:
+                raise ValueError(
+                    "Source exceeds padding limit. Choose nearest or down."
+                )
+            return n
+        return min(
+            cfg.edge,
+            1 << (x.bit_length() - 1 if opt.resize == "down" else round(math.log2(x))),
+        )
+
+    result = []
+    pixels = 0
+    for im in frames:
+        size = tuple(target(x) for x in im.size)
+        pixels += math.prod(size)
+        if pixels > 64 * 1024**2:
+            raise ValueError("Process fewer than 64 megapixels at a time.")
+        im = im.convert("RGBA")
+        if opt.magenta:
+            a = np.array(im)
+            a[np.all(a[:, :, :3] == (255, 0, 255), axis=-1), 3] = 0
+            im = Image.fromarray(a)
+        if size != im.size:
+            if opt.resize == "pad":
+                im = ImageOps.expand(
+                    im, (0, 0, size[0] - im.width, size[1] - im.height)
+                )
+            else:
+                im = im.resize(size, Image.Resampling.LANCZOS)
+        result.append(im)
+    return result
+
+
+def encode(frames, opt, palette=None):
+    cfg = profile(opt.profile)
+    images = prepare(frames, opt)
+    limit = min(
+        cfg.levels,
+        min(
+            (max if opt.profile in ("custom", "openjk", "fork") else min)(
+                im.size
+            ).bit_length()
+            for im in images
+        ),
+    )
+    if not 0 <= opt.mips <= limit:
+        raise ValueError(
+            f"Use 1–{limit} levels including the base, or 0 for automatic."
+        )
+    if opt.format == "indexed" and not palette:
+        raise ValueError("Select a destination palette to encode indexed color.")
+    kwargs = asdict(opt)
+    for k in ("format", "profile", "magenta", "resize", "mips"):
+        kwargs.pop(k)
+    mat = codec.build_mat(
+        images,
+        opt.format,
+        palette=palette,
+        mips=opt.mips or limit,
+        kind=cfg.kind,
+        **kwargs,
+    )
+    raw = mat.to_bytes()
+    # The preview and report describe the actual file the engine would read.
+    mat = codec.read_mat(raw)
+    result = check(mat, opt.profile)
+    if not result["ok"]:
+        raise ValueError(" · ".join(result["errors"]))
+    if any(im.getextrema()[3][0] < 255 for im in images) and opt.format in (
+        "rgb565",
+        "rgb555",
+        "rgb24",
+    ):
+        result["warnings"].append(
+            "For cutout transparency prefer RGBA1555. Color keys vary by renderer."
+        )
+    return mat, images, result
+
+
+def metrics(before, after):
+    if before.size != after.size:
+        raise ValueError("Compare images of equal dimensions.")
+    delta = ImageChops.difference(before.convert("RGBA"), after.convert("RGBA"))
+    from PIL import ImageStat
+
+    stat = ImageStat.Stat(delta)
+    mse = sum(v * v for v in stat.rms[:3]) / 3
+    return {
+        "rgb_mae": round(sum(stat.mean[:3]) / 3, 4),
+        "rgb_psnr_db": None if mse == 0 else round(10 * math.log10(255**2 / mse), 3),
+        "alpha_mae": round(stat.mean[3], 4),
+        "exact": not delta.getbbox(alpha_only=False),
+    }

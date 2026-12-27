@@ -1,0 +1,5 @@
+# Replace this with the full path of the portable CLI and enable for the intended session.
+[mcp_servers.sith-prism]
+command = 'C:\Tools\CodaPrism\prism.exe'
+args = ["mcp"]
+enabled = false
