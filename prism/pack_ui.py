@@ -84,7 +84,9 @@ class PackDesk(Workbench):
             raise ValueError("Open a base material first.")
         super().__init__(owner, "Replacement packs", "JKGM")
         self.base = owner.original or owner.output
-        self.colors = owner.pal or self.base.palette
+        self.colors = (
+            owner.source_cmp[1] if owner.source_cmp else owner.pal
+        ) or self.base.palette
         self.working = None
         self.root_path = None
         self.timer = QTimer(self)

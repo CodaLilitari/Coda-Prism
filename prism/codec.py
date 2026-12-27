@@ -725,6 +725,25 @@ class _Quantizer:
             )
         return first, second, share
 
+    def diffuse(self, rgba, threshold, key):
+        # Pillow's Floyd–Steinberg path quantizes against a fixed RGB table.
+        # A full 256-entry LUT maps even padded slots to *allowed* indices.
+        lut = np.pad(self.indices, (0, 256 - len(self.indices)), mode="edge")
+        palette = Image.new("P", (1, 1))
+        palette.putpalette(self.colors[lut].astype(np.uint8).tobytes())
+        rgb = rgba[:, :, :3].copy()
+        if key is not None:
+            mask = rgba[:, :, 3] < threshold
+            # RGB hidden by the key must not diffuse into its neighbors.
+            rgb[mask] = self.colors[lut[0]]
+        quantized = Image.fromarray(rgb).quantize(
+            palette=palette, dither=Image.Dither.FLOYDSTEINBERG
+        )
+        result = lut[np.asarray(quantized)]
+        if key is not None:
+            result[mask] = key
+        return result.tobytes()
+
     def encode(self, rgba, threshold, key):
         h, w = rgba.shape[:2]
         result = np.empty((h, w), np.uint8)
@@ -800,6 +819,7 @@ def build_mat(
     version=50,
     transparent: bool | None = None,
     embedded=False,
+    diffusion=False,
 ) -> Material:
     """Build one texture per PIL image. Set mips=0 for a full chain to 1x1.
 
@@ -810,6 +830,10 @@ def build_mat(
     """
     if format not in _FORMATS:
         raise ValueError(f"Unknown MAT encoding {format!r}")
+    if diffusion and (format != "indexed" or dither):
+        raise ValueError(
+            "Floyd–Steinberg requires indexed output with ordered dithering off."
+        )
     if kind not in (2, 3) or version != 50:
         raise ValueError("Texture writer requires MAT v50, type 2 or 3")
     if transparent is not None and not isinstance(transparent, bool):
@@ -863,7 +887,10 @@ def build_mat(
                 )
             rgba = np.asarray(level)
             if format == "indexed":
-                raw = quantizers[reserved].encode(rgba, threshold, reserved)
+                quant = quantizers[reserved]
+                raw = (quant.diffuse if diffusion else quant.encode)(
+                    rgba, threshold, reserved
+                )
             else:
                 raw = _pack_pixels(rgba, info, threshold, reserved, dither)
             levels.append(raw)

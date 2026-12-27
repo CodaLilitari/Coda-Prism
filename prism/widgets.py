@@ -153,6 +153,7 @@ class Canvas(QWidget):
         self.setMouseTracking(True)
         self.im = None
         self.mode = "Output"
+        self.fuchsia = False
         self.zoom = 0
         self.pan = QPointF()
         self.split = 0.5
@@ -162,6 +163,10 @@ class Canvas(QWidget):
         self.setToolTip(
             "Scroll to zoom • drag to pan • double-click to fit • drag the comparison line to wipe"
         )
+
+    def set_fuchsia(self, enabled):
+        self.fuchsia = bool(enabled)
+        self.update()
 
     def clear_image(self):
         self.orig = self.output = self.im = self.src = self.dst = self.indices = None
@@ -232,6 +237,8 @@ class Canvas(QWidget):
         for off in (0, 12):
             q.fillRect(off, off, 12, 12, QColor("#373647"))
         q.end()
+        if self.fuchsia:
+            tile.fill(QColor("#ff00ff"))
         p.drawTiledPixmap(self.rect(), tile)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, s < 1)
         cut = self.box.left() + round(self.box.width() * self.split)

@@ -234,8 +234,17 @@ def preview(
     channel: str = "rgba",
     tile: int = 1,
 ) -> dict:
-    """Export a MAT cel/mip to PNG, BMP, TGA, TIFF, WebP or JPEG. Use indices for lossless indexed PNG."""
+    """Export a MAT cel/mip to PNG, BMP, GIF, TGA, TIFF, WebP or JPEG. Use indices for lossless indexed PNG."""
     im = render(source, palette, cel, mip, light, channel, tile)
+    return save_bytes(output, image_bytes(im, output)) | {
+        "width": im.width,
+        "height": im.height,
+        "index_grayscale": not palette and inspect(source)["palette_required"],
+    }
+
+
+def image_bytes(im, output):
+    """Encode a single exported image. Keep palette indices on PNG and BMP."""
     ext = Path(output).suffix.lower()
     fmt = {
         ".png": "PNG",
@@ -246,21 +255,28 @@ def preview(
         ".webp": "WEBP",
         ".jpg": "JPEG",
         ".jpeg": "JPEG",
+        ".gif": "GIF",
     }.get(ext)
     if not fmt:
-        raise ValueError("Choose PNG, BMP, TGA, TIFF, WebP or JPEG.")
+        raise ValueError("Choose PNG, BMP, GIF, TGA, TIFF, WebP or JPEG.")
     buf = io.BytesIO()
     if fmt == "JPEG":
         im = im.convert("RGB")
+    if fmt == "BMP" and im.mode != "P":
+        return codec.bmp_bytes(im)
     if fmt == "BMP":
-        buf.write(codec.bmp_bytes(im))
+        im = im.copy()
+        im.info.clear()
+    if fmt == "GIF" and im.mode == "RGBA":
+        alpha = im.getchannel("A")
+        im = im.convert("RGB").quantize(colors=255)
+        im.paste(255, mask=alpha.point(lambda a: 255 if a < 128 else 0))
+        im.info["transparency"] = 255
+    if fmt == "WEBP":
+        im.save(buf, fmt, lossless=True, exact=True)
     else:
         im.save(buf, fmt)
-    return save_bytes(output, buf.getvalue()) | {
-        "width": im.width,
-        "height": im.height,
-        "index_grayscale": not palette and inspect(source)["palette_required"],
-    }
+    return buf.getvalue()
 
 
 def convert(
@@ -281,6 +297,7 @@ def convert(
     embedded: bool = False,
     dry_run: bool = False,
     bmp_alpha: bool = False,
+    diffusion: bool = False,
 ) -> dict:
     """Bake images or MATs in order into one material. Zero mips selects the profile limit. Dry run computes without writing."""
     if not output.lower().endswith(".mat"):
@@ -297,6 +314,7 @@ def convert(
         fullbright,
         transparent,
         embedded,
+        diffusion,
     )
     dest = palette_for(palette)
     src = palette_for(source_palette) if source_palette else dest

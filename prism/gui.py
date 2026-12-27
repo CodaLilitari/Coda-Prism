@@ -57,7 +57,6 @@ from .core import (
     images_from,
     metrics,
     palette_for,
-    png,
     save_bytes,
 )
 from .darkforces import PALETTES, read_bm
@@ -177,6 +176,7 @@ class Studio(QMainWindow):
         self.changed = False
         self.original = self.output = self.pal = self.pal_ref = self.ref = None
         self.parked_palette = None
+        self.source_cmp = None
         self.candidates = []
         self.browser = Browser(self)
         self.collection = []
@@ -288,7 +288,7 @@ class Studio(QMainWindow):
         self.menu.addAction("Updates…", self.updates.show)
         self.tools.setMenu(self.menu)
         bar.addWidget(self.tools)
-        self.export_png = button("Export PNG", self.save_png)
+        self.export_png = button("Export image", self.save_png)
         self.save = button(
             "Save MAT…",
             self.save_mat,
@@ -389,6 +389,12 @@ class Studio(QMainWindow):
         self.palettes = combo([("No CMP selected", None)])
         self.palettes.activated.connect(self.choose_palette)
         lay.addWidget(self.palettes)
+        self.keep_source = QCheckBox("Lock source colors")
+        self.keep_source.setToolTip(
+            "Capture this MAT’s current colors. Further CMP choices apply only to the encoded output. Reset restores the source palette."
+        )
+        self.keep_source.toggled.connect(self.pin_source)
+        lay.addWidget(self.keep_source)
         self.swatches = Swatches()
         self.swatches.select.connect(self.select_key)
         self.swatches.setToolTip(
@@ -454,6 +460,8 @@ class Studio(QMainWindow):
         self.title.setMinimumWidth(100)
         row(lay, (self.title, 1), self.subtitle)
         self.canvas = Canvas()
+        self.canvas.set_fuchsia(self.preferences.fuchsia.isChecked())
+        self.preferences.fuchsia.toggled.connect(self.canvas.set_fuchsia)
         self.mode = combo(["Output", "Source", "Wipe", "Difference"])
         self.mode.setToolTip("Difference magnifies errors 8× including alpha")
         self.channel = combo(["RGBA", "RGB", "Red", "Green", "Blue", "Alpha"])
@@ -551,8 +559,16 @@ class Studio(QMainWindow):
         ):
             lay.addWidget(label(title, "muted"))
             lay.addWidget(w)
-        self.dither = QCheckBox("Dither color")
-        self.dither.setToolTip("Reduce visible color banding during quantization")
+        self.dither = combo(
+            [
+                ("No dithering", "none"),
+                ("Ordered  ·  8 × 8", "ordered"),
+                ("Floyd–Steinberg  ·  8 bit", "diffusion"),
+            ]
+        )
+        self.dither.setToolTip(
+            "Use ordered dithering for tiling. Floyd–Steinberg diffuses error across an indexed image."
+        )
         lay.addWidget(self.dither)
         rule(lay)
         lay.addWidget(label("TRANSPARENCY", "section"))
@@ -602,13 +618,13 @@ class Studio(QMainWindow):
             self.resize_mode,
             self.levels,
             self.glow,
+            self.dither,
             self.transparency,
         ):
             w.currentIndexChanged.connect(self.modify)
         for w in (self.key, self.threshold):
             w.valueChanged.connect(self.modify)
-        for w in (self.magenta, self.dither):
-            w.toggled.connect(self.modify)
+        self.magenta.toggled.connect(self.modify)
 
     def browse(self):
         files = QFileDialog.getOpenFileNames(
@@ -840,7 +856,24 @@ class Studio(QMainWindow):
         self.edited = self.changed = False
         self.history = []
         self.images = list(self.original_images)
-        self.dither.setChecked(False)
+        self.keep_source.blockSignals(True)
+        self.keep_source.setChecked(False)
+        self.keep_source.blockSignals(False)
+        self.keep_source.setToolTip("Preserve this source when choosing another CMP.")
+        if self.source_cmp and not loading:
+            self.bind_palette(*self.source_cmp, repaint=False)
+        self.source_cmp = None
+        if (
+            loading
+            and self.preferences.keep_output.isChecked()
+            and not self.original
+            and not isinstance(self.ref, int)
+        ):
+            self.busy = False
+            self.show_frames()
+            self.schedule()
+            return
+        self.dither.setCurrentIndex(0)
         self.magenta.setChecked(False)
         self.glow.setCurrentIndex(0)
         self.transparency.setCurrentIndex(0)
@@ -907,12 +940,13 @@ class Studio(QMainWindow):
             self.format.currentData(),
             self.levels.currentData(),
             self.resize_mode.currentData(),
-            self.dither.isChecked(),
+            self.dither.currentData() == "ordered",
             self.threshold.value(),
             self.key.value() if indexed else 0,
             self.magenta.isChecked(),
             self.glow.currentData() if indexed else "allow",
             self.transparency.currentData() if self.transparency.isEnabled() else None,
+            diffusion=indexed and self.dither.currentData() == "diffusion",
         )
 
     def schedule(self):
@@ -924,6 +958,19 @@ class Studio(QMainWindow):
         self.export_png.setEnabled(False)
         self.thnum.setText(str(self.threshold.value()))
         fmt = self.format.currentData()
+        self.dither.model().item(2).setEnabled(fmt == "indexed")
+        if fmt != "indexed" and self.dither.currentData() == "diffusion":
+            self.dither.blockSignals(True)
+            self.dither.setCurrentIndex(0)
+            self.dither.blockSignals(False)
+        self.keep_source.setEnabled(
+            bool(
+                self.original
+                and self.original.bpp == 8
+                and self.original.textures
+                and (self.pal or self.original.palette or self.source_cmp)
+            )
+        )
         self.key.setEnabled(fmt == "indexed")
         self.glow.setEnabled(fmt == "indexed" and bool(self.pal and self.pal.lights))
         self.transparency.setEnabled(fmt in ("indexed", "rgb565", "rgb555", "rgb24"))
@@ -1263,6 +1310,22 @@ class Studio(QMainWindow):
                 select(self.palettes, self.pal_ref)
                 self.palettes.blockSignals(False)
 
+    def pin_source(self, active):
+        if active:
+            self.auto_cmp.setChecked(False)
+            self.source_cmp = (self.pal_ref, self.pal)
+            self.keep_source.setToolTip(
+                "Locked to "
+                + (self.pal_ref or "embedded palette")
+                + ". Choose a target CMP to requantize. Reset restores the source."
+            )
+        else:
+            self.source_cmp = None
+            self.keep_source.setToolTip(
+                "Preserve this source when choosing another CMP."
+            )
+            self.bind_palette(self.pal_ref, self.pal, True)
+
     def load_palette(self, ref, repaint=True):
         self.bind_palette(ref, palette_for(ref), repaint)
 
@@ -1277,6 +1340,14 @@ class Studio(QMainWindow):
         self.palettes.setToolTip(ref or "No CMP selected")
         self.icon_timer.start(100)
         if repaint:
+            if self.source_cmp:
+                if self.format.currentData() == "indexed" and self.source_cmp != (
+                    ref,
+                    pal,
+                ):
+                    self.edited = self.changed = True
+                self.schedule()
+                return
             if self.original and self.original.bpp == 8:
                 rebound = decode_all(self.original, pal)
                 replacements = {id(a): b for a, b in zip(self.original_images, rebound)}
@@ -1333,19 +1404,23 @@ class Studio(QMainWindow):
     def save_png(self):
         if self.output:
             path = QFileDialog.getSaveFileName(
-                self, "Export output cel", Path(self.name).stem + ".png", "PNG (*.png)"
+                self,
+                "Export output cel",
+                Path(self.name).stem + ".png",
+                "Images (*.png *.bmp *.tga *.tif *.tiff *.webp *.jpg *.jpeg *.gif)",
             )[0]
             if path:
                 try:
                     mat = self.output
                     fn = mat.indexed_image if mat.bpp == 8 else mat.image
-                    data = png(
+                    data = ops.image_bytes(
                         fn(
                             max(0, self.frames.currentRow()),
                             self.mip.currentIndex(),
                             self.pal,
                             self.light.value() if self.light.isEnabled() else 63,
-                        )
+                        ),
+                        path,
                     )
                     save_bytes(path, data, True)
                     self.status.setText("Saved  ·  " + path)

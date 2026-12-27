@@ -127,6 +127,7 @@ class Options:
     fullbright: str = "allow"
     transparent: bool | None = None
     embedded: bool = False
+    diffusion: bool = False
 
 
 def profile(name):

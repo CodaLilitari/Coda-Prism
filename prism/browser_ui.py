@@ -30,6 +30,14 @@ class Preferences:
         self.menu = menu.addMenu("Open recent")
         self.menu.aboutToShow.connect(self.populate)
         options = menu.addMenu("Browsing")
+        self.keep_output = options.addAction("Keep output settings on image import")
+        self.keep_output.setCheckable(True)
+        self.keep_output.setToolTip(
+            "Use the current encoder settings for new images in this session."
+        )
+        self.fuchsia = self.toggle(
+            options, "Preview transparency in fuchsia", "fuchsia", False
+        )
         self.keep_zoom = self.toggle(options, "Keep zoom between materials", "zoom")
         self.keep_light = self.toggle(
             options, "Keep light level between materials", "light"
@@ -41,10 +49,10 @@ class Preferences:
         options.addAction("Clear recent history", self.clear)
         self.automatic = self.settings.value("automatic", True, type=bool)
 
-    def toggle(self, menu, text, key):
+    def toggle(self, menu, text, key, default=True):
         action = menu.addAction(text)
         action.setCheckable(True)
-        action.setChecked(self.settings.value(key, True, type=bool))
+        action.setChecked(self.settings.value(key, default, type=bool))
         action.toggled.connect(lambda value: self.settings.setValue(key, value))
         return action
 
