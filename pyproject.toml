@@ -29,6 +29,7 @@ packages = ["prism", "bridges"]
 [tool.ruff.lint.per-file-ignores]
 # Surface errors at Qt and JSON request boundaries so a broken asset doesn't end the session.
 "prism/gui.py" = ["BLE001"]
+"prism/tool_ui.py" = ["BLE001"]
 "prism/cli.py" = ["BLE001"]
 
 [tool.pytest.ini_options]

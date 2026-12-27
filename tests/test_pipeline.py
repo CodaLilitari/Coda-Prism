@@ -43,6 +43,20 @@ def test_profile(target, files):
         cfg.levels, 6 if target in ("fork", "openjk", "custom") else 5
     )
     assert doc.image(palette=codec.read_cmp(pal)).getpixel((4, 3))[3] == 0
+    if target == "indy":
+        assert doc.color_info[0] == 2 and not doc.textures[0].transparent
+    if target == "grim":
+        from prism.core import check
+
+        assert doc.kind == 2
+        cmp = codec.read_cmp(pal)
+        im = Image.new("RGB", (8, 8), "red")
+        embedded = codec.build_mat([im], "indexed", palette=cmp, embedded=True)
+        assert check(embedded, "grim")["ok"]
+        single = codec.build_mat([im], "indexed", palette=cmp, mips=3)
+        assert check(single, "grim")["ok"]
+        chain = codec.build_mat([im, im], "indexed", palette=cmp, mips=3)
+        assert not check(chain, "grim")["ok"]
     with pytest.raises(FileExistsError):
         ops.convert([src], out, **args)
 

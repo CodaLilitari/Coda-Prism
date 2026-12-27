@@ -61,9 +61,13 @@ from .core import (
 )
 from .darkforces import PALETTES, read_bm
 from .emission import lit_mask
+from .library_ui import LibraryDesk, RebuildDesk
 from .lightdesk import LightDesk
-from .recipes import read_recipe
+from .material_ui import MaskDesk, RepairDesk
+from .pack_ui import PackDesk
+from .recipes import read_recipe, stem
 from .specimens import STUDIES, specimen
+from .tool_ui import captured_palette
 from .updater_ui import UpdatePanel
 from .widgets import THEME, Canvas, Swatches, button, combo, label, mark, pixmap
 
@@ -192,15 +196,47 @@ class Studio(QMainWindow):
         bar.addWidget(logo)
         bar.addWidget(label("Coda Prism", "brand"))
         bar.addSpacing(3)
-        bar.addWidget(label("MAT STUDIO", "tag"))
+        self.studio_tag = label("MAT STUDIO", "tag")
+        self.studio_tag.hide()
+        bar.addWidget(self.studio_tag)
         bar.addStretch()
         bar.addWidget(
             button(
                 "Open…", self.browse, "", "Open image, MAT, CMP or archive  ·  Ctrl+O"
             )
         )
+        bar.addWidget(
+            button(
+                "Library",
+                lambda: self.workbench(LibraryDesk),
+                "",
+                "Filter and export a collection  ·  Ctrl+L",
+            )
+        )
+        bar.addWidget(
+            button(
+                "JKGM",
+                lambda: self.workbench(PackDesk),
+                "",
+                "Build or inspect a replacement pack  ·  Ctrl+J",
+            )
+        )
         self.tools = button("Tools", lambda: None)
         self.menu = QMenu(self)
+        stock = self.menu.addMenu("Libraries and projects")
+        for title, fn in [
+            ("Open folder…", self.folder),
+            ("Search and export…", lambda: self.workbench(LibraryDesk)),
+            ("Rebuild a library…", lambda: self.workbench(RebuildDesk)),
+            ("Scan current archive or folder", self.audit),
+            ("Repair mip counts or alpha flags…", lambda: self.workbench(RepairDesk)),
+            ("Export Mat16 project…", lambda: self.stage("mat16s")),
+            ("Export MatMaster project…", lambda: self.stage("mtm")),
+            ("Export editable mip folder…", lambda: self.stage("unpack")),
+            ("Rebuild edited folder…", self.rebuild),
+            ("Batch convert images…", self.batch),
+        ]:
+            stock.addAction(title, fn)
         cmp_menu = self.menu.addMenu("Colormaps")
         for title, fn in [
             ("Inspect light and blend tables…", self.light_desk),
@@ -211,11 +247,14 @@ class Studio(QMainWindow):
             ("Generate CMP from image…", self.generate_palette),
         ]:
             cmp_menu.addAction(title, fn)
+        emission = self.menu.addMenu("Emission")
+        emission.addAction("Create Mat16 glow mask…", lambda: self.workbench(MaskDesk))
+        emission.addAction(
+            "Split albedo, mask and glow…", lambda: self.stage("split_glow")
+        )
         for title, fn in [
-            ("Open folder…", self.folder),
             ("Built-in studies", self.examples),
             ("New color MAT…", self.solid),
-            ("Scan archive or folder", self.audit),
             ("Find model / level references…", self.refs),
             ("Import from clipboard", self.paste),
             ("Copy preview", self.copy),
@@ -227,11 +266,8 @@ class Studio(QMainWindow):
             ("Rotate selected cel", lambda: self.transform(Image.Transpose.ROTATE_270)),
             ("Undo cel edit", self.undo),
             ("Export animation or contact sheet…", self.proof),
-            ("Export editable mip folder…", lambda: self.stage("unpack")),
-            ("Rebuild edited folder…", self.rebuild),
-            ("Batch convert images…", self.batch),
             ("Stage for RED + Blender-Sith…", lambda: self.stage("handoff")),
-            ("Build JKGM replacement pack…", lambda: self.stage("overrides")),
+            ("JKGM replacement packs…", lambda: self.workbench(PackDesk)),
             ("Stage JK Zone archive…", lambda: self.stage("zone")),
             ("Inspect material…", self.report),
             ("Shortcuts and help", self.help),
@@ -271,6 +307,8 @@ class Studio(QMainWindow):
         col.addWidget(foot)
         for key, fn in [
             ("Ctrl+O", self.browse),
+            ("Ctrl+L", lambda: self.workbench(LibraryDesk)),
+            ("Ctrl+J", lambda: self.workbench(PackDesk)),
             ("Ctrl+Shift+S", self.save_mat),
             ("Ctrl+S", self.save_mat),
             ("Ctrl+E", self.save_png),
@@ -287,6 +325,11 @@ class Studio(QMainWindow):
         self.examples()
         if source:
             self.open_paths([source])
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, "studio_tag"):
+            self.studio_tag.setVisible(self.width() >= 1210)
 
     def left(self, panels):
         panel, lay = box(True, "panel", 14, 11)
@@ -795,7 +838,9 @@ class Studio(QMainWindow):
                 select(self.levels, len(t.levels))
         else:
             self.sync_format(
-                "rgba1555" if self.images[0].getextrema()[3][0] < 255 else "rgb565"
+                ("rgba5551" if self.profiles.currentData() == "indy" else "rgba1555")
+                if self.images[0].getextrema()[3][0] < 255
+                else "rgb565"
             )
             select(self.resize_mode, "nearest")
         self.busy = False
@@ -1261,8 +1306,8 @@ class Studio(QMainWindow):
             except Exception as e:
                 self.fail(e)
 
-    def show_report(self, title, data):
-        dialog = QDialog(self)
+    def show_report(self, title, data, parent=None):
+        dialog = QDialog(parent or self)
         dialog.setWindowTitle(title)
         layout = QVBoxLayout(dialog)
         text = QPlainTextEdit()
@@ -1309,13 +1354,14 @@ class Studio(QMainWindow):
             except Exception as e:
                 self.fail(e)
 
-    def destination(self, title, stem):
+    def destination(self, title, stem, parent=None):
+        parent = parent or self
         root = QFileDialog.getExistingDirectory(
-            self, title + "  ·  choose parent directory"
+            parent, title + "  ·  choose parent directory"
         )
         if not root:
             return None
-        name, ok = QInputDialog.getText(self, title, "New folder name", text=stem)
+        name, ok = QInputDialog.getText(parent, title, "New folder name", text=stem)
         if ok:
             if (
                 not name.strip()
@@ -1326,11 +1372,21 @@ class Studio(QMainWindow):
                 raise ValueError("Choose one new folder name.")
             return str(Path(root) / name)
 
+    def workbench(self, tool):
+        self.timer.stop()
+        self.play.setText("▶  Play")
+        try:
+            panel = tool(self)
+            panel.exec()
+            panel.deleteLater()
+        except Exception as exc:
+            self.fail(exc)
+
     def stage(self, task):
         if not self.output:
             return self.fail("Wait for a valid output first.")
         try:
-            filename = Path(self.name).stem.replace(" ", "_") + ".mat"
+            filename = stem(self.name) + ".mat"
             dest = self.destination(task.title(), Path(filename).stem + "-" + task)
             if not dest:
                 return
@@ -1338,13 +1394,12 @@ class Studio(QMainWindow):
                 src = str(Path(d) / filename)
                 save_bytes(src, self.output.to_bytes())
                 pal = None
-                if self.pal_ref and self.output.bpp == 8:
-                    if task == "handoff" and not self.pal_ref.lower().endswith(".cmp"):
+                if self.pal and self.output.bpp == 8:
+                    if task == "handoff" and not self.pal.header:
                         raise ValueError(
                             "Use a native CMP for an indexed editor exchange."
                         )
-                    pal = str(Path(d) / ("palette" + Path(self.pal_ref).suffix))
-                    save_bytes(pal, archives.read_bytes(self.pal_ref))
+                    pal = captured_palette(d, self.pal)
                 if task == "zone":
                     folder, ok = QInputDialog.getItem(
                         self,
@@ -1367,20 +1422,11 @@ class Studio(QMainWindow):
                     if not ok:
                         return
                     result = ops.zone([src], dest, game, folder)
-                elif task == "overrides":
-                    path, ok = QInputDialog.getText(
-                        self,
-                        "Replacement pack",
-                        "Exact in-game material path",
-                        text="mat/" + filename,
-                    )
-                    if not ok:
-                        return
-                    albedo = QFileDialog.getOpenFileName(
-                        self, "Albedo image, or cancel to use MAT colors", "", PICTURES
-                    )[0]
-                    result = ops.overrides(
-                        src, dest, pal, path=path, albedo=albedo or None
+                elif task in ("mat16s", "mtm"):
+                    result = ops.recipe(src, dest, pal, style=task)
+                elif task == "split_glow":
+                    result = ops.split_glow(
+                        src, dest, pal, light=self.light.value(), all_mips=True
                     )
                 else:
                     result = ops.COMMANDS[task](src, dest, pal)

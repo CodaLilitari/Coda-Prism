@@ -58,7 +58,15 @@ PROFILES = {
     ),
     "indy": Profile(
         "Infernal Machine",
-        ("rgb565", "rgba1555", "rgba4444", "abgr1555", "abgr4444"),
+        (
+            "rgb565",
+            "rgba5551",
+            "rgba4444low",
+            "rgba1555",
+            "rgba4444",
+            "abgr1555",
+            "abgr4444",
+        ),
         256,
         9,
         note="Jones3D uses one sequential texture per cel.",
@@ -91,8 +99,8 @@ PROFILES = {
         1,
         64,
         False,
-        3,
-        "Related format. Use a matching CMP.",
+        2,
+        "Related format. Use the scene CMP even when the MAT includes colors.",
     ),
     "custom": Profile(
         "Custom  ·  Extended MAT",
@@ -245,7 +253,10 @@ def check(mat, name="jk"):
     if mat.version != 50:
         errors.append(f"Expected MAT version 50, found {mat.version}")
     if mat.kind != cfg.kind and not (
-        mat.kind == 0 and name not in ("indy", "grim") or name == "custom"
+        mat.kind == 0
+        and name not in ("indy", "grim")
+        or name == "custom"
+        or (name == "grim" and mat.kind == 3)
     ):
         errors.append(f"MAT type {mat.kind} is outside this profile")
     if mat.format not in cfg.formats:
@@ -257,12 +268,39 @@ def check(mat, name="jk"):
         or any(c.texture != i for i, c in enumerate(mat.cels))
     ):
         errors.append("Jones3D expects a one-to-one sequence of cels and textures")
+    if (
+        name == "indy"
+        and len({(t.width, t.height, len(t.levels)) for t in mat.textures}) > 1
+    ):
+        errors.append("Use matching dimensions and mip counts for Jones3D cels")
+    if (
+        name == "indy"
+        and mat.format == "rgb565"
+        and any(t.transparent for t in mat.textures)
+    ):
+        errors.append(
+            "Use RGBA5551 or RGBA4444 for Jones3D alpha instead of a keyed RGB565 surface"
+        )
+    if name == "grim" and (
+        len(mat.cels) != len(mat.textures)
+        or any(
+            c.texture != i or (c.tag != 8 and not (i == 0 and c.tag == 0))
+            for i, c in enumerate(mat.cels)
+        )
+    ):
+        errors.append(
+            "Grim needs one sequential texture per cel and a standard first record"
+        )
     for i, t in enumerate(mat.textures):
         if cfg.pot and any(d & (d - 1) for d in (t.width, t.height)):
             errors.append(f"Texture {i} needs power-of-two dimensions")
         if max(t.width, t.height) > cfg.edge:
             errors.append(f"Texture {i} exceeds the {cfg.edge}px preset")
-        if len(t.levels) > cfg.levels:
+        if name == "grim" and len(t.levels) > 1 and i == len(mat.textures) - 1:
+            warnings.append(
+                "Grim reads the last texture's base only. Its trailing mips are preserved."
+            )
+        elif len(t.levels) > cfg.levels:
             errors.append(
                 f"Texture {i} has {len(t.levels)} levels, preset permits {cfg.levels} including base"
             )
@@ -311,8 +349,12 @@ def prepare(frames, opt):
         raise ValueError("Resize must be reject, nearest, pad or down")
     if not 0 <= opt.threshold <= 255 or not 0 <= opt.key <= 255:
         raise ValueError("Threshold and index must be between 0 and 255.")
-    if opt.embedded and (opt.profile != "custom" or opt.format != "indexed"):
-        raise ValueError("Embedded palettes require custom indexed output.")
+    if opt.profile == "grim" and opt.key != 0:
+        raise ValueError("Use index zero for Grim transparency")
+    if opt.embedded and (
+        opt.profile not in ("custom", "grim") or opt.format != "indexed"
+    ):
+        raise ValueError("Embedded palettes require custom or Grim indexed output.")
 
     def target(x):
         if opt.resize == "reject":
@@ -392,6 +434,14 @@ def encode(frames, opt, palette=None):
         kind=cfg.kind,
         **kwargs,
     )
+    if opt.profile == "indy" and mat.color_info[11]:
+        # Jones3D chooses alpha from the descriptor. Its writer zeroes
+        # the texture flags that the OpenJKDF2 loader relies on.
+        mat = replace(
+            mat,
+            color_info=(2, *mat.color_info[1:]),
+            textures=tuple(replace(t, transparent=False) for t in mat.textures),
+        )
     raw = mat.to_bytes()
     # The preview and report describe the actual file the engine would read.
     mat = codec.read_mat(raw)

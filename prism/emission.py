@@ -55,12 +55,23 @@ def emissive(
     bmp_alpha: bool = False,
 ) -> dict:
     """Encode Mat16 flag 2. A grayscale mask or source alpha controls glow. One still mask may serve all cels."""
-    if format not in ("rgba1555", "rgba4444low", "rgba5551", "rgba4444"):
-        raise ValueError("Choose rgba1555, rgba4444low, rgba5551 or rgba4444")
     if not output.lower().endswith(".mat"):
         raise ValueError("Choose a .mat destination")
     frames = images_from(source, bmp_alpha=bmp_alpha)
     masks = images_from(mask) if mask else []
+    final = build_emissive(frames, masks, format, mips, threshold)
+    data = final.to_bytes()
+    return save_bytes(output, data) | {
+        "material": codec.read_mat(data).info(),
+        "warnings": ["Flag 2 is a Mat16 extension. Use JKGM for OpenJKDF2 glow."],
+    }
+
+
+def build_emissive(frames, masks, format, mips, threshold):
+    if not frames:
+        raise ValueError("Provide an image")
+    if format not in ("rgba1555", "rgba4444low", "rgba5551", "rgba4444"):
+        raise ValueError("Choose rgba1555, rgba4444low, rgba5551 or rgba4444")
     if masks and len(masks) not in (1, len(frames)):
         raise ValueError("Supply one mask or one per cel")
     textures = []
@@ -89,11 +100,7 @@ def emissive(
         textures=tuple(textures),
         cels=tuple(codec.Cel(texture=i) for i in range(len(frames))),
     )
-    data = final.to_bytes()
-    return save_bytes(output, data) | {
-        "material": codec.read_mat(data).info(),
-        "warnings": ["Flag 2 is a Mat16 extension. Use JKGM for OpenJKDF2 glow."],
-    }
+    return final
 
 
 def split_glow(

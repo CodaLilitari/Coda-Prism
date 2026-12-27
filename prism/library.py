@@ -254,13 +254,44 @@ def export_library(
     }
 
 
-def _member(n):
+def _member(n, level=False):
+    container, separator, leaf = n.partition("::")
+    if separator:
+        if not archives._name(container).lower().endswith(".cnd"):
+            raise ValueError("Expected a CND material")
+        n = leaf
     n = archives._name(n)
+    if level:
+        if not n.lower().endswith(".mat"):
+            raise ValueError("Only MATs can be applied to a CND")
+        return n
     if n.lower().endswith(".bm"):
         return "mat/" + recipes.stem(n) + ".mat"
     if not n.lower().endswith(".mat"):
         raise ValueError("Only MATs may be rebuilt")
     return n if "/" in n else "mat/" + n
+
+
+def _layout(mat):
+    return (
+        mat.version,
+        mat.kind,
+        mat.color_info,
+        mat.cels,
+        mat.palette,
+        mat.tail,
+        tuple(
+            (
+                t.width,
+                t.height,
+                tuple(map(len, t.levels)),
+                t.transparent,
+                t.key,
+                t.extra_flags,
+            )
+            for t in mat.textures
+        ),
+    )
 
 
 def rebuild_library(
@@ -270,8 +301,9 @@ def rebuild_library(
     changed_only: bool = False,
     palette: str | None = None,
     dry_run: bool = False,
+    level: str | None = None,
 ) -> dict:
-    """Rebuild a library into a new GOB/GOO, optionally writing only changed materials. Verify every emitted byte."""
+    """Verify and rebuild selected MATs into a new GOB/GOO or supply the original level for a same-layout .cnd copy."""
     from .operations import _rebuild_data
 
     folder = Path(source)
@@ -290,9 +322,16 @@ def rebuild_library(
     pal = palette_for(palette)
     values = {}
     seen = set()
+    bases = {}
+    if level and (
+        not level.lower().endswith(".cnd") or not output.lower().endswith(".cnd")
+    ):
+        raise ValueError("Choose a CND source level and a new .cnd output")
     total = exact = 0
     for i, row in enumerate(doc["entries"]):
-        name = _member(row["name"])
+        name = _member(row["name"], bool(level))
+        if level:
+            bases[name] = row["sha256"]
         if name.casefold() in seen:
             raise ValueError(f"Conflicting paths for {name}")
         seen.add(name.casefold())
@@ -333,17 +372,32 @@ def rebuild_library(
         "written": False,
         "verified": 0,
     }
+    if level:
+        # Require the exact reviewed material, even for a sparse rebuild. Other
+        # level sections may have changed independently in the editor.
+        with archives.open_archive(level) as src:
+            for name, expected in bases.items():
+                original = src.read(name)
+                if digest(original) != expected:
+                    raise ValueError(f"{name} differs from the reviewed level material")
+                if name in values and _layout(codec.read_mat(original)) != _layout(
+                    codec.read_mat(values[name])
+                ):
+                    raise ValueError(f"{name} changes the CND material layout")
     if not values or dry_run:
         return result
     path = Path(output)
-    if path.suffix.lower() not in (".gob", ".goo"):
+    if not level and path.suffix.lower() not in (".gob", ".goo"):
         raise ValueError("Choose a new GOB or GOO")
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
-        staged = Path(tmp) / "checked.gob"
-        archives.write_archive(staged, values)
+        if level:
+            staged = archives.replace_cnd(level, values, Path(tmp) / "checked.cnd")
+        else:
+            staged = Path(tmp) / "checked.gob"
+            archives.write_archive(staged, values)
         with archives.open_archive(staged) as lib:
-            if lib.names() != list(values) or any(
+            if (not level and lib.names() != list(values)) or any(
                 lib.read(n) != data for n, data in values.items()
             ):
                 raise ValueError("Archive readback differs")

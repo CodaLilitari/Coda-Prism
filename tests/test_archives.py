@@ -37,6 +37,60 @@ def level_data():
 
 
 class ArchiveTests(unittest.TestCase):
+    def test_indy_demo_layouts(self):
+        from PIL import Image
+
+        from prism.core import Options, encode
+
+        image = Image.new("RGBA", (8, 4), (255, 0, 0, 255))
+        image.putpixel((1, 0), (0, 0, 255, 0))
+        for fmt, info in [
+            ("rgba5551", (2, 16, 5, 5, 5, 11, 6, 1, 3, 3, 3, 1, 0, 7)),
+            ("rgba4444low", (2, 16, 4, 4, 4, 12, 8, 4, 4, 4, 4, 4, 0, 4)),
+            ("rgba1555", (2, 16, 5, 5, 5, 10, 5, 0, 3, 3, 3, 1, 15, 7)),
+        ]:
+            mat, _, report = encode([image], Options(profile="indy", format=fmt))
+            self.assertTrue(report["ok"])
+            self.assertEqual(mat.color_info, info)
+            self.assertFalse(mat.textures[0].transparent)
+            self.assertEqual(mat.image(0).getpixel((1, 0)), (0, 0, 255, 0))
+            self.assertEqual(mat.image(0).getpixel((0, 0)), (255, 0, 0, 255))
+
+    def test_library_cnd_requires_the_reviewed_materials(self):
+        from PIL import Image
+
+        from prism import operations as ops
+
+        write_archive(self.gob, {"ndy/world.cnd": level_data()})
+        source = f"{self.gob}::ndy/world.cnd"
+        folder = self.root / "work"
+        report = ops.export_library(str(self.gob), str(folder))
+        self.assertEqual(report["count"], 2)
+        wall = folder / "00000-wall" / "texture-001-mip-00.png"
+        Image.new("RGB", (2, 2), "green").save(wall)
+        result = ops.rebuild_library(
+            str(folder), str(self.cnd), level=source, changed_only=True
+        )
+        self.assertEqual(result["verified"], 1)
+        raw = self.cnd.read_bytes()
+        self.assertEqual(len(raw), len(level_data()))
+        self.assertTrue(raw.endswith(b"OTHER SECTIONS"))
+        self.assertEqual(
+            len([1 for a, b in zip(raw, level_data(), strict=True) if a != b]), 8
+        )
+        self.assertEqual(
+            read_bytes(f"{self.cnd}::tile.mat"), read_bytes(f"{source}::tile.mat")
+        )
+        target = self.root / "wrong.cnd"
+        with self.assertRaisesRegex(ValueError, "differs from"):
+            ops.rebuild_library(str(folder), str(target), level=str(self.cnd))
+        self.assertFalse(target.exists())
+        report = ops.rebuild_library(str(folder), str(self.root / "loose.gob"))
+        self.assertEqual(report["verified"], 2)
+        self.assertEqual(
+            list_members(self.root / "loose.gob"), ["mat/wall.mat", "mat/tile.mat"]
+        )
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)

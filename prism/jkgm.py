@@ -782,6 +782,17 @@ def jkgm_preview(
     channel: str = "lit",
 ) -> dict:
     """Export an individual JKGM map or a lit albedo plus emission preview. This is a 2D authoring aid, not a game shader."""
+    if not output.lower().endswith(".png"):
+        raise ValueError("Choose a .png destination")
+    im = preview_image(source, material, light, channel)
+    return save_bytes(output, png(im)) | {
+        "material": material,
+        "channel": channel,
+        "size": list(im.size),
+    }
+
+
+def preview_image(source, material=0, light=1.0, channel="lit"):
     files = _metadata_paths(Path(source))
     if len(files) != 1:
         raise ValueError("Select one material pack")
@@ -789,8 +800,6 @@ def jkgm_preview(
     items = _read(file)["materials"]
     if not 0 <= material < len(items) or channel not in ("lit", *CHANNELS):
         raise ValueError("Choose a valid material index and map channel or lit")
-    if not output.lower().endswith(".png"):
-        raise ValueError("Choose a .png destination")
     e = items[material]
     params = _params(e, "fork")
 
@@ -824,11 +833,7 @@ def jkgm_preview(
             part[:, :, :3] = np.rint(rgb.clip(0, 255)).astype(np.uint8)
             part[:, :, 3] = np.rint(part[:, :, 3] * mul[3]).astype(np.uint8)
         im = Image.fromarray(out)
-    return save_bytes(output, png(im)) | {
-        "material": material,
-        "channel": channel,
-        "size": list(im.size),
-    }
+    return im
 
 
 def jkgm_fallback(
