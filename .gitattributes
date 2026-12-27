@@ -3,3 +3,4 @@
 *.ico binary
 *.icns binary
 LICENSE -text
+tools/licenses/qtbase-6.12.1/*.txt -text

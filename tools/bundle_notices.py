@@ -11,6 +11,7 @@ import sysconfig
 import tempfile
 from importlib import metadata
 from pathlib import Path
+from time import sleep
 from urllib.request import urlopen
 
 # Unmodified GNU texts from Qt's qtbase v6.12.1 release.
@@ -39,6 +40,25 @@ def is_notice(file: metadata.PackagePath) -> bool:
         and file.suffix.lower()
         in {"", ".txt", ".md", ".rst", ".html", ".rtf", ".bsd", ".apache"}
     )
+
+
+def python_license(version: str) -> bytes:
+    """A few standalone Python layouts omit the interpreter's license."""
+    url = f"https://raw.githubusercontent.com/python/cpython/v{version}/LICENSE"
+    for delay in (0, 2, 6):
+        if delay:
+            sleep(delay)
+        try:
+            with urlopen(url, timeout=20) as response:
+                data = response.read(256 * 1024)
+        except OSError:
+            if delay == 6:
+                raise
+        else:
+            if b"PYTHON SOFTWARE FOUNDATION LICENSE" not in data:
+                raise ValueError("Check Python license file")
+            return data
+    raise OSError("Unable to retrieve CPython license")
 
 
 def build(stage: Path, local: Path | None) -> dict:
@@ -85,21 +105,12 @@ def build(stage: Path, local: Path | None) -> dict:
             license_text = (root / "LICENSE.txt").read_bytes()
             break
     else:
-        with urlopen(
-            f"https://raw.githubusercontent.com/python/cpython/v{python}/LICENSE",
-            timeout=20,
-        ) as response:
-            license_text = response.read(256 * 1024)
-        if b"PYTHON SOFTWARE FOUNDATION LICENSE" not in license_text:
-            raise ValueError("Check Python license file")
+        license_text = python_license(python)
     store("Python/LICENSE.txt", license_text, f"CPython {python} LICENSE.txt")
     for filename, digest in TEXTS.items():
         url = "https://raw.githubusercontent.com/qt/qtbase/v6.12.1/LICENSES/" + filename
-        if local:
-            text = (local / filename).read_bytes()
-        else:
-            with urlopen(url, timeout=20) as response:
-                text = response.read(128 * 1024)
+        directory = local or Path(__file__).parent / "licenses" / "qtbase-6.12.1"
+        text = (directory / filename).read_bytes()
         if sha(text) != digest:
             raise ValueError(
                 f"Unexpected bytes for {url}. Check the source and digest."
