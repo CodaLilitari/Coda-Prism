@@ -1,5 +1,6 @@
 # Paint a DroidWorks part
 
+For level surfaces, skip to [DroidWorks mission textures](#droidworks-mission-textures).
 A part has two jobs for its texels. The base MAT supplies shading. A second MAT with the suffix `color` assigns a paint index to each region. Changing the mask lets the same panel wear new colors while keeping the shading, scuffs and moving details in the base.
 
 ![Iris relay in the paint tool with the original on the left and a pink highlight on the right](workshop-iris.png)
@@ -19,6 +20,20 @@ prism droid-paint sample:iris iris-kit --edits '{"246":253}' --flatten --dry-run
 prism droid-paint sample:iris iris-kit --edits '{"246":253}' --flatten
 prism inspect iris-kit/standalone/iris.mat --profile droid
 ~~~
+
+## DroidWorks mission textures
+
+For a mission surface, use the CMP named by the JKL. A part's paint mask has a different purpose. In a fresh directory, keep a copy of your mission and give the new texture a unique, short name. These commands use the palette for Incline and assume a 256 × 256 input image.
+
+~~~powershell
+prism convert grid.png prismcal.mat --profile droid --format indexed --palette 'dwCD.gob::misc/mission.cmp' --dry-run
+prism convert grid.png prismcal.mat --profile droid --format indexed --palette 'dwCD.gob::misc/mission.cmp'
+prism inspect prismcal.mat --profile droid
+~~~
+
+In [RED](https://github.com/CodaLilitari/RED/blob/red/main/docs/droidworks.md), register `prismcal.mat`, assign it to a visible mission surface and export the edited JKL under its mission name. Reopen it and confirm the texture name and UVs. To test with [OpenJedaii's mission hooks](https://github.com/CodaLilitari/OpenJedaii/blob/main/docs/OPENJKDF2_MCP.md#droidworks), put just `Incline.jkl` and `prismcal.mat` at the top level of a fresh override folder. Use the folder's absolute path as `startup` in the engine's `session_start` request with `game` set to `droidworks` and `map` set to `Incline.jkl`. Keep the original four archives together in the engine's data root.
+
+Inspect the staged digest, active mission and player state. Capture a frame, repeat with a visibly different texture, then restore the original test texture for a control. Stop each session cleanly. See [the measured result](runtime.md#droidworks-mission) for one comparison.
 
 ## Review a part from RED
 

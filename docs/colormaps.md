@@ -40,7 +40,7 @@ These measurements use the archives identified in [the codec checks](codec.md). 
 
 In CMP v30 the 64-byte header contains flags at offset 8 and tint floats at 12. RGB triples start at 64. The 16,384 light bytes start at 832. Flag bit 0 indicates a 65,536-byte table indexed by `lit * 256 + background`. In the engine reader, bit 2 within this branch signals two further 65,536-byte tables. Prism counts and preserves these. It does not regenerate the auxiliary tables. Short tables receive diagnostics. CMP v20 has a different tail and receives no inferred JK light rows.
 
-Cross-checks included the [RED colormap reader and tint writer](https://github.com/CodaLilitari/RED/blob/red/main/src/core/src/assets/cmp.cpp) (blob `a6659bfbe4755034bd3c253618f8779eaa12809e`), [Blender-Sith material writer](https://github.com/CodaLilitari/blender-sith/blob/v1.4.1-coda.1/sith/material/matWriter.py), the [engine reader](https://github.com/CodaLilitari/OpenJKDF2-MotS-Fixes/blob/09813a941623ae73ec92409c42131b658932d504/src/Engine/rdColormap.c) and the indexed software raster path in `rdZRaster_ngon.h`. The differences in terminology are intentional.
+Cross-checks included the [RED colormap reader and tint writer](https://github.com/CodaLilitari/RED/blob/red/main/src/core/src/assets/cmp.cpp) (blob `a6659bfbe4755034bd3c253618f8779eaa12809e`), [Blender-Sith material writer](https://github.com/CodaLilitari/blender-sith/blob/v1.4.1-coda.1/sith/material/matWriter.py), the [engine reader](https://github.com/CodaLilitari/OpenJedaii/blob/09813a941623ae73ec92409c42131b658932d504/src/Engine/rdColormap.c) and the indexed software raster path in `rdZRaster_ngon.h`. The differences in terminology are intentional.
 
 ## Find a plausible palette
 

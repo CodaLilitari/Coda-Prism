@@ -20,6 +20,7 @@ from PIL import Image
 
 from . import archives, codec
 from .core import (
+    PROFILE_ALIASES,
     digest,
     images_from,
     json_bytes,
@@ -67,9 +68,11 @@ MAX_MAP_PIXELS = 64 * 1024**2
 
 
 def _target(target):
-    if target not in TARGETS:
-        raise ValueError("Choose fork, openjk, jkzone or jkgfxmod")
-    return target
+    key = target.lower() if isinstance(target, str) and target.isascii() else ""
+    key = PROFILE_ALIASES.get(key, key)
+    if key not in TARGETS:
+        raise ValueError("Choose openjedaii (fork), openjk, jkzone or jkgfxmod")
+    return key
 
 
 def _relative(name):
@@ -128,7 +131,7 @@ def _name(name):
 
 def _signature(t, bpp, pal, level=0, target="fork", transparency=0):
     """The file format's non-security texture ID over little-endian dimensions and words."""
-    _target(target)
+    target = _target(target)
     w, h = t.size(level)
     if bpp == 8:
         if not pal:
@@ -196,8 +199,9 @@ def jkgm_signatures(
     """List signatures per cel for the chosen engine, colormaps and mip range. The first ID uses the first palette and base level."""
     mat = codec.read_mat(archives.read_bytes(source))
     colors = _palettes(palette, palettes)
+    target = _target(target)
     return {
-        "target": _target(target),
+        "target": target,
         "source": source,
         "cels": [
             {"cel": i, "signatures": _ids(mat, i, colors, target, all_mips)}
@@ -537,7 +541,7 @@ def jkgm_compile(
     folder_name: str | None = None,
 ) -> dict:
     """Compile a JkGfxMod definition JSON. Later resource directories or GOB/GOO archives override earlier paths. Resolve maps relative to the script."""
-    _target(target)
+    target = _target(target)
     path = Path(script)
     spec = _read(path)
     pack = "saber19" if target == "jkzone" else _name(folder_name or spec.get("name"))
@@ -622,7 +626,7 @@ def _metadata_paths(root):
 
 
 def _scan(source, target, verify_png=True):
-    _target(target)
+    target = _target(target)
     errors = []
     warnings = []
     sigs = defaultdict(set)
@@ -836,7 +840,7 @@ def jkgm_coverage(
     name = _base_path(base, path)
     raw = archives.read_bytes(base)
     mat = codec.read_mat(raw)
-    loaders = list(dict.fromkeys(targets or TARGETS))
+    loaders = list(dict.fromkeys(_target(t) for t in (targets or TARGETS)))
     refs = list(dict.fromkeys(([palette] if palette else []) + (palettes or [])))
     if len(refs) > 64 or len(mat.cels) * len(loaders) * max(1, len(refs)) > 32768:
         raise ValueError("Use at most 64 CMPs and 32,768 cel comparisons.")

@@ -128,6 +128,20 @@ def test_fork_pbr_audit_and_fallback(example, tmp_path):
     assert not ops.jkgm_audit(out)["ok"]
 
 
+@pytest.mark.parametrize("name", ("OpenJedaii", "openjedaii", "openjkdf2-mots-fixes"))
+def test_openjedaii_loader_compatibility(name, example, tmp_path):
+    base, src = example
+    out = str(tmp_path / "OpenJedaii")
+    assert ops.jkgm_signatures(base, target=name) == ops.jkgm_signatures(base)
+    built = ops.overrides(base, out, target=name, normal=src, albedo=src)
+    assert built["target"] == "fork"
+    assert ops.jkgm_audit(out, name, base) == ops.jkgm_audit(out, "fork", base)
+    coverage = ops.jkgm_coverage(out, base, targets=[name, "fork"])
+    assert list(coverage["targets"]) == ["fork"] and coverage["ok"]
+    with pytest.raises(ValueError):
+        ops.jkgm_audit(out, "droidworks", base)
+
+
 def test_flash_filter_and_collisions(example, tmp_path):
     base, src = example
     dest = str(tmp_path / "Pack")
@@ -178,6 +192,13 @@ def test_definition_scopes_override_and_mip_ids(example, tmp_path):
     out = str(tmp_path / "Demo")
     result = ops.jkgm_compile(str(recipe), out, [gob, str(override.parent)])
     assert result["signatures"] == 4
+    oj = ops.jkgm_compile(
+        str(recipe),
+        str(tmp_path / "OJ"),
+        [gob, str(override.parent)],
+        target="openjedaii",
+    )
+    assert oj["target"] == "fork" and oj["signatures"] == 4
     report = ops.jkgm_audit(out, "jkgfxmod", str(path))
     assert report["ok"] and report["matches"][0]["match"] == "signature"
     assert ops.jkgm_audit(out, "jkgfxmod", base)["matches"][0]["match"] == "unmatched"

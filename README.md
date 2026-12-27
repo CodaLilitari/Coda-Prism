@@ -4,6 +4,8 @@
 
 ![Coda Prism showing Iris relay, an original four-cel study, with a decoded RGB565 preview, light slider, cel strip and retail checks](docs/studio.png)
 
+[GitHub](https://github.com/CodaLilitari/Coda-Prism) · [Public GitLab source mirror](https://gitlab.com/codalilitari/Coda-Prism) · [RED](https://github.com/CodaLilitari/RED) · [OpenJedaii](https://github.com/CodaLilitari/OpenJedaii)
+
 ## Get 0.3.1
 
 Version 0.3.1 for Windows and Linux recognizes the game in [RED's material reviews](docs/interop.md#check-with-red). Open either half of a [DroidWorks paint pair](docs/droidworks.md#review-a-part-from-red) to edit it with the two palettes supplied by RED.
@@ -37,7 +39,9 @@ Windows binaries are unsigned. The Mac app has an ad hoc signature and has not b
 
 ## Choose a target
 
-From RED, [open a review GOB](docs/interop.md#start-with-reds-material-picker) to inspect the material and its palette. The current source also accepts `jkdf2`, `ijim` and `droidworks` as command-line, JSON and MCP aliases for `jk`, `indy` and `droid`.
+From RED, [open a review GOB](docs/interop.md#start-with-reds-material-picker) to inspect the material and its palette. Use `jkdf2`, `ijim` or `droidworks` as aliases for `jk`, `indy` or `droid`. For a mission texture, follow the [DroidWorks test from RED to OpenJedaii](docs/droidworks.md#droidworks-mission-textures).
+
+On the current branch, `openjedaii` and `openjkdf2-mots-fixes` both select `fork` for JK and MotS. CLI, JSON and MCP reports retain the `fork` identifier. Use `fork` in 0.3.1.
 
 These are authoring presets. Inspectors can read files outside them. A passing preflight covers file rules. See [measured compatibility](docs/verification.md) for the separate runtime and source-data checks.
 
@@ -48,7 +52,7 @@ These are authoring presets. Inspectors can read files outside them. A passing p
 | `droid` | DroidWorks indexed materials | 256 | 1 |
 | `indy` | Infernal Machine, Jones3D packed color and CND | 512 | 10 |
 | `openjk` | OpenJKDF2 desktop | 4096 | 13 |
-| `fork` | OpenJKDF2 MotS Fixes, including extended JKGM channels | 4096 | 13 |
+| `fork` | OpenJedaii for JK and MotS, including extended JKGM channels | 4096 | 13 |
 | `jkzone` | JK Zone and JKWeb portable mod budget | 1024 | 4 |
 | `grim` | Related Grim Fandango MAT and CMP in original LAB files | 1024 | 1 |
 | `custom` | Explicit layouts for tools and custom readers | 8192 | 14 |

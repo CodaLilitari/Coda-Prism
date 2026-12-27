@@ -32,6 +32,8 @@ def files(tmp_path):
         ("jkdf2", "jk", "rgb5551"),
         ("DroidWorks", "droid", "indexed"),
         ("ijim", "indy", "rgba5551"),
+        ("OpenJedaii", "fork", "rgb5551"),
+        ("openjkdf2-mots-fixes", "fork", "rgb5551"),
     ],
 )
 def test_red_project_profile(alias, target, fmt, files, capsys):

@@ -23,7 +23,7 @@ from .tool_ui import Workbench, browse, captured_palette, line, note, panel, row
 from .widgets import Canvas, button, combo, label
 
 LOADERS = [
-    ("OpenJKDF2  ·  MotS Fixes", "fork"),
+    (PROFILES["fork"].title, "fork"),
     ("OpenJKDF2  ·  upstream", "openjk"),
     ("JkGfxMod", "jkgfxmod"),
     ("JK Zone  ·  MotS flashes", "jkzone"),

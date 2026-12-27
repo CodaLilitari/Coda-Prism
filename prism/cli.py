@@ -74,8 +74,13 @@ def parser():
                 args.update(default=param.default, help=f"Default: {param.default}")
             if k == "profile":
                 args["help"] = (
-                    f"Target profile (default {param.default}). RED names jkdf2, "
-                    "ijim and droidworks are also accepted. See prism profiles."
+                    f"Target profile (default {param.default}). See prism profiles "
+                    "for aliases including jkdf2, ijim, droidworks and openjedaii."
+                )
+            elif k == "target" and param.default in ("fork", "jkgfxmod"):
+                args["help"] = (
+                    f"JKGM loader (default {param.default}). Choose openjedaii "
+                    "(fork), openjk, jkzone or jkgfxmod."
                 )
             c.add_argument(k if required else "--" + k.replace("_", "-"), **args)
     return p

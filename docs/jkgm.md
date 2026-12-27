@@ -6,10 +6,12 @@ A replacement leaves the original MAT and its texture scale in the game. The ren
 
 ## Match the loader
 
+Select `fork` for [OpenJedaii](https://github.com/CodaLilitari/OpenJedaii) in Prism 0.3.1. Current source also accepts `openjedaii` and `openjkdf2-mots-fixes` for JKGM commands. Reports use `fork` and coverage counts that loader once, even if you request several spellings. Use `openjk` for upstream. The DroidWorks and Indy profiles are separate game formats.
+
 | `--target` | Lookup Prism models | Authoring choices |
 | --- | --- | --- |
 | [`openjk`](https://github.com/shinyquagsire23/OpenJKDF2/blob/c2bacb4fd4ec8df390c3080ba879764a53c0d403/src/Platform/GL/jkgm.cpp) | OpenJKDF2 GL base signature, then path and cel | Albedo PNG, emission and displacement. Test with replacements enabled in the intended build. |
-| [`fork`](https://github.com/CodaLilitari/OpenJKDF2-MotS-Fixes/blob/d6aa6b392117690fda995cad65ae301303366bb5/src/Platform/GL/jkgm.cpp) | Same priority, with fork extensions | Adds normal, roughness and metallic inputs and factors. Definitions can supply constant albedo. |
+| [`fork`](https://github.com/CodaLilitari/OpenJedaii/blob/d6aa6b392117690fda995cad65ae301303366bb5/src/Platform/GL/jkgm.cpp) | Same priority, with fork extensions | Adds normal, roughness and metallic inputs and factors. Definitions can supply constant albedo. |
 | [`jkgfxmod`](https://github.com/jdmclark/jkgfxmod/blob/master/doc/compile.md) | Original compiler signatures, including each mip by default | Power-of-two maps. Albedo and emissive colors are premultiplied in linear light before writing PNG. |
 | [`jkzone`](https://github.com/tristamus/OpenJKDF2/blob/5e3aa80b3c0ddf425959f892df35450f3ec8e617/src/Platform/GL/jkgm.cpp) | The reviewed web build uses path and cel. Its game importer has a separate restrictive filter. | Only the supported MotS flash set in `saber19`. For a regular mod use [a baked MAT archive](zone.md). |
 

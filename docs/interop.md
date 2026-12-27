@@ -39,6 +39,8 @@ A tagged RED review has a short `misc/prism/profile.txt` member. Prism reads exa
 
 CLI, JSON Lines and MCP accept the project names `jkdf2`, `ijim` and `droidworks`. Their canonical profiles are `jk`, `indy` and `droid`. `mots` is unchanged. Use `prism profiles` for formats, limits and aliases. The studio lists each game once.
 
+For JK or MotS targeting [OpenJedaii](https://github.com/CodaLilitari/OpenJedaii), select `fork` in Prism 0.3.1. On the current branch `openjedaii` and RED's `openjkdf2-mots-fixes` profile ID resolve to that same preset. A tagged game review still identifies the source game. Use `droid` for [DroidWorks missions](droidworks.md#droidworks-mission-textures) and `indy` for Infernal Machine materials.
+
 ## Check with RED
 
 With [RED's game-aware bridge](https://github.com/CodaLilitari/RED/blob/627c6bb5ceed6a8a80a0c9907051ace56691c5d0/docs/prism.md), use **Prism…** on the selected material. A compiled RED check produced six sample reviews covering a part, a mask, a mission texture, a model texture, an Indy material and an Indy font atlas. Prism 0.3.1's offscreen studio and installed Windows x64 CLI picked the correct game and first material in all six. Painting the corresponding region from either half of the pair changed the same 528 mask pixels and gave the same output digest. These are file and UI checks.

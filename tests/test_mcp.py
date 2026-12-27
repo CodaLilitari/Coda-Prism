@@ -53,6 +53,7 @@ async def drive(root):
             ("ijim", "indy"),
             ("jkdf2", "jk"),
             ("droidworks", "droid"),
+            ("openjedaii", "fork"),
         ):
             result = await call("inspect", source=out, profile=project)
             assert (
@@ -187,7 +188,10 @@ async def drive(root):
         pack = str(root / "HD")
         await call("overrides", source=out, output=pack, albedo=src)
         audit = await call(
-            "jkgm_coverage", source=pack, base=out, targets=["fork", "openjk"]
+            "jkgm_coverage",
+            source=pack,
+            base=out,
+            targets=["OpenJedaii", "fork", "openjk"],
         )
         assert audit["ok"] and audit["targets"]["fork"]["totals"]["signature"] == 1
         stage = str(root / "mp")

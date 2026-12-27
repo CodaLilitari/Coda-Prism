@@ -87,7 +87,7 @@ PROFILES = {
         note="Web size budget is a Prism preset. Confirm capacity on the deployed client.",
     ),
     "fork": Profile(
-        "OpenJKDF2  ·  MotS Fixes",
+        "OpenJedaii  ·  JK / MotS",
         JK,
         4096,
         13,
@@ -115,11 +115,17 @@ PROFILES = {
 }
 
 
-PROFILE_ALIASES = {"jkdf2": "jk", "droidworks": "droid", "ijim": "indy"}
+PROFILE_ALIASES = {
+    "jkdf2": "jk",
+    "droidworks": "droid",
+    "ijim": "indy",
+    "openjedaii": "fork",
+    "openjkdf2-mots-fixes": "fork",
+}
 
 
 def profile_name(name: str) -> str:
-    """Use one policy, encoder and plan identity for each RED project type."""
+    """Use one encoder and plan identity across project and engine aliases."""
     key = name.lower() if isinstance(name, str) and name.isascii() else ""
     key = PROFILE_ALIASES.get(key, key)
     if key not in PROFILES:

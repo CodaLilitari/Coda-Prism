@@ -98,7 +98,7 @@ The following tests wrote new archives and then applied the original members to 
 | `rdMaterial_LoadEntry` source | Original accepted | Corrected accepted |
 | --- | ---: | ---: |
 | [Upstream](https://github.com/shinyquagsire23/OpenJKDF2/blob/c2bacb4fd4ec8df390c3080ba879764a53c0d403/src/Engine/rdMaterial.c) | 0/5 | 5/5 |
-| [MotS Fixes](https://github.com/CodaLilitari/OpenJKDF2-MotS-Fixes/blob/d6aa6b392117690fda995cad65ae301303366bb5/src/Engine/rdMaterial.c) | 0/5 | 5/5 |
+| [OpenJedaii, then MotS Fixes](https://github.com/CodaLilitari/OpenJedaii/blob/d6aa6b392117690fda995cad65ae301303366bb5/src/Engine/rdMaterial.c) | 0/5 | 5/5 |
 | [Tristamus web-mp](https://github.com/tristamus/OpenJKDF2/blob/5e3aa80b3c0ddf425959f892df35450f3ec8e617/src/Engine/rdMaterial.c) | 5/5 | 5/5 |
 
 This was a focused reader test, 30 calls on Linux x64. Each unchanged reader translation unit was compiled with Clang against the same kit headers at `09813a9`, with SDL2 rendering, JKGM support, padded buffers and stand-ins for logging and JKGM. The web branch recovered the shorter chain itself. No complete game was launched for this comparison.
@@ -115,4 +115,4 @@ The [0.3.0 Windows x64 package](build.md#release-evidence-for-030) read 15,163 n
 
 ## What was run
 
-For editor-level checks, see [RED and Blender-Sith](interop.md). For actual rendered images, [the controlled engine study](runtime.md) covers retail JK and MotS executables under Wine, complementary alpha masks, a specific OpenJKDF2-MotS-Fixes build, stock controls, new indexed and packed files, a 5551 layout comparison and JKGM selection. The [Zone study](zone.md) checks JavaScript import, packing and offline transfer between simulated clients. A separate [workshop study](runtime.md#droidworks-workshop) ran DroidWorks in the fork. Native period hardware, the original DroidWorks executable, Infernal Machine and Grim Fandango gameplay, browser gameplay and live multiplayer transfer remain outside these results.
+For editor-level checks, see [RED and Blender-Sith](interop.md). For actual rendered images, [the controlled engine study](runtime.md) covers retail JK and MotS executables under Wine, complementary alpha masks, a specific OpenJKDF2-MotS-Fixes build, stock controls, new indexed and packed files, a 5551 layout comparison and JKGM selection. The [Zone study](zone.md) checks JavaScript import, packing and offline transfer between simulated clients. The [workshop study](runtime.md#droidworks-workshop) exercised part paint and the [mission test](runtime.md#droidworks-mission) verified a RED level with a new MAT. Native period hardware, the original DroidWorks executable, Infernal Machine and Grim Fandango gameplay, browser gameplay and live multiplayer transfer remain outside these results.

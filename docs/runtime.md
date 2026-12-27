@@ -49,7 +49,7 @@ Use the same Jedi Knight camera, procedural marker, classic GL build and RGB565 
 | Same words, only bit 0 set | 11, 113, 117 | 0.3263 |
 | Literal low-bit RGBA5551, bit 0 set | 0, 0, 0 | 47.6156 |
 
-The active [upstream GL upload](https://github.com/shinyquagsire23/OpenJKDF2/blob/c2bacb4fd4ec8df390c3080ba879764a53c0d403/src/Platform/GL/std3D.c) and [fork upload](https://github.com/CodaLilitari/OpenJKDF2-MotS-Fixes/blob/d6aa6b392117690fda995cad65ae301303366bb5/src/Platform/GL/std3D.c) use `GL_UNSIGNED_SHORT_1_5_5_5_REV` in the alpha branch. The literal 5-5-5-1 upload is disabled there. The [JKWeb 16-bit conversion](https://github.com/tristamus/OpenJKDF2/blob/5e3aa80b3c0ddf425959f892df35450f3ec8e617/src/Platform/GL/std3D.c) also reads bit 15. This is why Prism resolves both 5551 aliases to flagged ARGB1555 for the OpenJK targets. The test emphasizes channel selection. It does not establish every surface's blending behavior.
+The active [upstream GL upload](https://github.com/shinyquagsire23/OpenJKDF2/blob/c2bacb4fd4ec8df390c3080ba879764a53c0d403/src/Platform/GL/std3D.c) and [fork upload](https://github.com/CodaLilitari/OpenJedaii/blob/d6aa6b392117690fda995cad65ae301303366bb5/src/Platform/GL/std3D.c) use `GL_UNSIGNED_SHORT_1_5_5_5_REV` in the alpha branch. The literal 5-5-5-1 upload is disabled there. The [JKWeb 16-bit conversion](https://github.com/tristamus/OpenJKDF2/blob/5e3aa80b3c0ddf425959f892df35450f3ec8e617/src/Platform/GL/std3D.c) also reads bit 15. This is why Prism resolves both 5551 aliases to flagged ARGB1555 for the OpenJK targets. The test emphasizes channel selection. It does not establish every surface's blending behavior.
 
 The 0.2 fixture `jk_1555` uses mode 1, flag 1. MAT SHA-256 is `51be4eab3eb40d2906514af351a915c31940e219d2742adfa8d2e4c95dacd129`. GOB SHA-256 is `bb70ba26160bd807a391a8677ed29fea8b3343501b9adf3abf37b358ec09c554`.
 
@@ -122,12 +122,27 @@ The generator was rerun independently against both archives. All nine loose leve
 | JK test episode | `a35e16ca682077e223b1842481467875150d835db89a8359cefd1e6fc2cc216c` |
 | MotS test episode | `eee5221fbac7c99bd603dc17cf7b240a337b028bc68f5e0f5f29e43dc140266d` |
 
+## DroidWorks mission
+
+A separate test linked Prism, RED and [OpenJedaii's Linux mission hooks](https://github.com/CodaLilitari/OpenJedaii/tree/bdd2aadb6ca16cf60242494a34399b0cdb9feee8/tools/openjkdf2-mcp) with MCP 1.5.0 and SDL offscreen rendering. See [the reproduction steps](droidworks.md#droidworks-mission-textures).
+
+RED opened Incline, registered a new `prismcal.mat` and assigned it to sector 10 surfaces 5, 6, 8 and 9. The plan also shifted U by eight texels on each face. The saved native project exported a new JKL. Reopening it confirmed the changed faces and all six unaffected faces in that sector. A file trace confirmed the game opened the loose MAT from the isolated session.
+
+Prism encoded two solid 256 × 256 images with `mission.cmp` as single-mip indexed textures. Three fresh launches used red, green and red, in that order. Each launch used the same exported JKL and four game archives. After settling in sector 10, the droid reported identical coordinates, gravity 4 and charge 10,000. The 640 × 480 captures differed at exactly **216,399 pixels** between red and green. Both red PNGs had the same SHA-256. Each session then accepted movement and exited cleanly.
+
+| Before movement | PNG SHA-256 |
+| --- | --- |
+| Red, both launches | `121c99a345bef581b500b97055289cacfde68e4020ddcaa70152f71c115a9a21` |
+| Green | `8bed167a7d124d0d6cbbb5410cf23f4fe7d5d9c391178a30cdfbe87b3c1697bd` |
+
+This isolates a visible material change on one mission. The solid colors cannot measure UV accuracy. A separate checkerboard run also changed the image, with variation between repeated frames. These records describe the tested build and scene. They do not certify the original DroidWorks executable or a full campaign.
+
 ## DroidWorks workshop
 
-A [painted part](droidworks.md) was checked in the actual DroidWorks workshop of [OpenJKDF2-MotS-Fixes 1.3.0](https://github.com/CodaLilitari/OpenJKDF2-MotS-Fixes/tree/09813a941623ae73ec92409c42131b658932d504) on Linux with a virtual display and software rendering. The run used `-droidworks` with `DW_AUTO_WORKSHOP=1`, the EG Power Generation Unit and an isolated resource tree. The test targeted `parts/mat/1pwrtso1color.mat`. The part model spells its own name differently, `1pwrts01.3do`.
+A [painted part](droidworks.md) was checked in the actual DroidWorks workshop of [OpenJKDF2-MotS-Fixes 1.3.0](https://github.com/CodaLilitari/OpenJedaii/tree/09813a941623ae73ec92409c42131b658932d504) on Linux with a virtual display and software rendering. The run used `-droidworks` with `DW_AUTO_WORKSHOP=1`, the EG Power Generation Unit and an isolated resource tree. The test targeted `parts/mat/1pwrtso1color.mat`. The part model spells its own name differently, `1pwrts01.3do`.
 
 The comparison used a stock view, a reference label pattern, a second independently prepared mask with the intended swap, and the same swap generated by Prism. Starting with the reference labels, `{"1":3,"3":1,"2":4}` changed the original regions simultaneously. The emitted COLOR MAT matched the independent mask byte for byte, SHA-256 `558298fe0c60bfdeb5680323cab41fe4dacf2c89aff6a4adf9bc0d5689069ce6`.
 
 In a fixed 92 × 97 crop at (397, 107), the new render differed from the unswapped reference in exactly 4,768 pixels. Of those, 2,278 changed from red to green, 2,175 from green to red and 315 from yellow to blue. Every RGB byte in the crop matched the independently rendered target. The crop limits the claim to the selected surface. This test covers the fork's workshop path. The original retail executable and other game views require separate runs.
 
-The source comparison covered [upstream](https://github.com/shinyquagsire23/OpenJKDF2/blob/c2bacb4fd4ec8df390c3080ba879764a53c0d403/src/Dw/dwMain.cpp#L141-L198), [the desktop fork](https://github.com/CodaLilitari/OpenJKDF2-MotS-Fixes/blob/d6aa6b392117690fda995cad65ae301303366bb5/src/Dw/dwMain.cpp#L141-L198) and [the web-mp branch](https://github.com/tristamus/OpenJKDF2/blob/5e3aa80b3c0ddf425959f892df35450f3ec8e617/src/Dw/dwMain.cpp#L141-L198). The paint lookup agreed across those source revisions. Only the specified desktop build was used for the workshop render.
+The source comparison covered [upstream](https://github.com/shinyquagsire23/OpenJKDF2/blob/c2bacb4fd4ec8df390c3080ba879764a53c0d403/src/Dw/dwMain.cpp#L141-L198), [the desktop fork](https://github.com/CodaLilitari/OpenJedaii/blob/d6aa6b392117690fda995cad65ae301303366bb5/src/Dw/dwMain.cpp#L141-L198) and [the web-mp branch](https://github.com/tristamus/OpenJKDF2/blob/5e3aa80b3c0ddf425959f892df35450f3ec8e617/src/Dw/dwMain.cpp#L141-L198). The paint lookup agreed across those source revisions. Only the specified desktop build was used for the workshop render.
