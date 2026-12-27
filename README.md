@@ -4,17 +4,19 @@
 
 ![Coda Prism showing Iris relay, an original four-cel study, with a decoded RGB565 preview, light slider, cel strip and retail checks](docs/studio.png)
 
-## Get 0.3.0
+## Get 0.3.1
+
+Version 0.3.1 for Windows and Linux recognizes the game in [RED's material reviews](docs/interop.md#check-with-red). Open either half of a [DroidWorks paint pair](docs/droidworks.md#review-a-part-from-red) to edit it with the two palettes supplied by RED.
 
 Download one portable archive and extract the entire `CodaPrism` directory. The studio includes original sample materials and works offline without a game installation or system Python.
 
 | Platform | x64 | ARM64 | Studio and command line |
 | --- | --- | --- | --- |
-| Windows | [ZIP](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.0/Coda-Prism-0.3.0-windows-x64.zip) | [ZIP](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.0/Coda-Prism-0.3.0-windows-arm64.zip) | `Coda Prism.exe` and `prism.exe` |
-| Linux | [tar.gz](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.0/Coda-Prism-0.3.0-linux-x64.tar.gz) | [tar.gz](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.0/Coda-Prism-0.3.0-linux-arm64.tar.gz) | `./Coda Prism` and `./prism` |
-| macOS | [Intel](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.0/Coda-Prism-0.3.0-macos-x64.tar.gz) | [0.2.0 only](https://github.com/CodaLilitari/Coda-Prism/releases/tag/v0.2.0) | `Coda Prism.app` and `./prism` |
+| Windows | [ZIP](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.1/Coda-Prism-0.3.1-windows-x64.zip) | [ZIP](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.1/Coda-Prism-0.3.1-windows-arm64.zip) | `Coda Prism.exe` and `prism.exe` |
+| Linux | [tar.gz](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.1/Coda-Prism-0.3.1-linux-x64.tar.gz) | [tar.gz](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.1/Coda-Prism-0.3.1-linux-arm64.tar.gz) | `./Coda Prism` and `./prism` |
+| macOS | [Intel 0.3.0](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.0/Coda-Prism-0.3.0-macos-x64.tar.gz) | [0.2.0 only](https://github.com/CodaLilitari/Coda-Prism/releases/tag/v0.2.0) | `Coda Prism.app` and `./prism` |
 
-[Release notes and checksums](https://github.com/CodaLilitari/Coda-Prism/releases/tag/v0.3.0) · [System requirements, signed updates and rollback](docs/updates.md) · [Build from source](docs/build.md)
+[Release notes and checksums](https://github.com/CodaLilitari/Coda-Prism/releases/tag/v0.3.1) · [System requirements, signed updates and rollback](docs/updates.md) · [Build from source](docs/build.md)
 
 Windows binaries are unsigned. The Mac app has an ad hoc signature and has not been notarized. **Automatic updates are off by default.** Click the version badge to choose notifications or automatic staging on a future launch. Project data stays local.
 

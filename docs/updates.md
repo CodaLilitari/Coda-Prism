@@ -6,9 +6,9 @@ Download the [stable release](https://github.com/CodaLilitari/Coda-Prism/release
 | --- | --- | --- |
 | Windows | x64 on Windows Server 2025 runner, ARM64 on Windows 11 | Extract the ZIP and run `Coda Prism.exe` or `.\prism.exe profiles` |
 | Linux | Ubuntu 24.04 x64 and ARM64 | Use `tar -xzf` to preserve executable bits and links. From `CodaPrism` run `"./Coda Prism"` or `./prism profiles` |
-| macOS | Intel for 0.3.0, Apple silicon [0.2.0](https://github.com/CodaLilitari/Coda-Prism/releases/tag/v0.2.0), macOS 14+ bundle target | Preserve links during extraction. Open `Coda Prism.app` or run `./prism profiles` |
+| macOS | Intel [0.3.0](https://github.com/CodaLilitari/Coda-Prism/releases/tag/v0.3.0), Apple silicon [0.2.0](https://github.com/CodaLilitari/Coda-Prism/releases/tag/v0.2.0), macOS 14+ bundle target | Preserve links during extraction. Open `Coda Prism.app` or run `./prism profiles` |
 
-The 0.3.0 manifest has no Apple silicon entry. On that platform 0.2.0 reports a malformed release manifest during a check and leaves your installation unchanged. Use the Python distribution for 0.3.0 or keep the previous portable release.
+Version 0.3.1 includes portable builds for Windows and Linux. On either Mac architecture the previous portable updater reports a malformed release manifest when the current feed omits that target. The installed version stays in place. Keep the previous bundle or use the Python package.
 
 Windows executables have no Authenticode signature. The Mac bundle uses an ad hoc signature and has no Apple notarization. System policy may block opening downloaded apps. Use [the source build](build.md) if a packaged build is unsuitable. Native runners test the packaged GUI in a controlled environment. Display servers, older operating systems and individual graphics drivers can differ.
 
@@ -48,7 +48,7 @@ From a trusted build for the same platform, download to a fresh folder or use an
 
 ~~~powershell
 .\prism.exe update download received
-.\prism.exe update verify received\updates.json received\Coda-Prism-0.3.0-windows-x64.zip
+.\prism.exe update verify received\updates.json received\Coda-Prism-0.3.1-windows-x64.zip
 ~~~
 
 The second command works offline. It checks the Ed25519 signature of the manifest payload, then the exact filename, byte count and SHA-256 for the running platform. The public key in 0.2 is `dd5a23239b3fc87c92a3be7bebbdcfc3e447f81a66edf3369f9b77ce8c7a6ec3`. The signed payload binds every published portable archive to one release version and source revision. The installer also checks the unpacked tree and distribution identity. The wheel and source archives are outside this update channel. A Python install can use the `updates` extra for checks and downloads. Update the environment with its own package manager.

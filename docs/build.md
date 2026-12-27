@@ -37,6 +37,12 @@ The packaged windowed launcher accepts `--studio-proof NEW.png` for an independe
 
 For external validation see [file verification](verification.md), [editor interchange](interop.md) and the [controlled engine test](runtime.md). These use separate tools and user-owned resources. Keep reports, captures, paths and editing workspaces outside the checkout and distribution.
 
+## Release evidence for 0.3.1
+
+[Prism 0.3.1](https://github.com/CodaLilitari/Coda-Prism/releases/tag/v0.3.1) uses commit `323100dca0d08aaaf2028fc9e8fa5cdb6632aeba`. All four [native jobs](https://github.com/CodaLilitari/Coda-Prism/actions/runs/52110430921) passed on Windows and Linux, each on x64 and ARM64. A second read of every portable archive reproduced its tree digest. Anonymous downloads of all nine attachments matched the local files. The live signed feed verified for all four targets. See [build receipts](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.1/build-receipts.json) and [checksums](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.1/SHA256SUMS.txt).
+
+On Windows x64 and Linux x64 under WSL, the portable 0.3.0 CLI verified the archive offline, installed 0.3.1 from the public feed in an isolated profile and launched it from the original executable. A fresh check reported no newer version. Rollback returned both launchers to 0.3.0 with checks off. The installed Windows x64 build also passed the MCP client test and the [RED review checks](interop.md#check-with-red).
+
 ## Release evidence for 0.3.0
 
 [Prism 0.3.0](https://github.com/CodaLilitari/Coda-Prism/releases/tag/v0.3.0) uses source `9bc71eace2fff2f9ee1785c66285e4170ea466c2`. The [native jobs](https://github.com/CodaLilitari/Coda-Prism/actions/runs/52098262581) passed on Windows x64 and ARM64, Linux x64 and ARM64, and Intel Mac. The Apple silicon job was cancelled while waiting for a runner. Its previous portable release remains available separately. Every published archive passed a second extraction and tree check. See [per-target receipts](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.0/build-receipts.json) and [checksums](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.0/SHA256SUMS.txt).

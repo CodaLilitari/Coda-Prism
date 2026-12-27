@@ -41,6 +41,10 @@ CLI, JSON Lines and MCP accept the project names `jkdf2`, `ijim` and `droidworks
 
 ## Check with RED
 
+With [RED's game-aware bridge](https://github.com/CodaLilitari/RED/blob/627c6bb5ceed6a8a80a0c9907051ace56691c5d0/docs/prism.md), use **Prism…** on the selected material. A compiled RED check produced six sample reviews covering a part, a mask, a mission texture, a model texture, an Indy material and an Indy font atlas. Prism 0.3.1's offscreen studio and installed Windows x64 CLI picked the correct game and first material in all six. Painting the corresponding region from either half of the pair changed the same 528 mask pixels and gave the same output digest. These are file and UI checks.
+
+For an exchange kit going the other way, run the checker in the kit.
+
 ~~~powershell
 python -I work/panel/sith_exchange.py red --executable "$redAgent" --png-dir work/red-images
 ~~~
