@@ -7,6 +7,7 @@ import sys
 
 import pytest
 from PIL import Image
+from test_disc import disc_bytes, level
 
 from prism.operations import COMMANDS
 
@@ -24,7 +25,8 @@ async def drive(root):
     async with mcp.Client(params, read_timeout_seconds=30) as client:
         catalog = await client.list_tools()
         assert {t.name for t in catalog.tools} == {"prism_" + n for n in COMMANDS} | {
-            "prism_view"
+            "prism_view",
+            "prism_droid_view",
         }
         r = await client.call_tool("prism_convert", {"sources": [src], "output": out})
         assert not r.is_error, r.content
@@ -52,6 +54,67 @@ async def drive(root):
             "prism_view", {"source": out, "channel": "jk16-alpha"}
         )
         assert mask.content[0].type == "image", mask.content
+        parts = await call("droid_parts", source="sample:all", query="iris")
+        assert parts["matches"] == 1
+        painted = root / "paint"
+        inputs = {"source": parts["parts"][0]["source"], "edits": {"246": 253}}
+        paint = await call("droid_paint", output=str(painted), dry_run=True, **inputs)
+        assert paint["changed_mask_pixels"] > 0 and not painted.exists()
+        direct = await client.call_tool("prism_droid_view", {**inputs, "cel": 1})
+        assert not direct.is_error and direct.content[0].type == "image"
+        await call("droid_paint", output=str(painted), **inputs)
+        assert (
+            base64.b64decode(direct.content[0].data)
+            == (painted / "painted/0001.png").read_bytes()
+        )
+        disc = root / "example.iso"
+        disc.write_bytes(disc_bytes(b"ROOM.CND", level()))
+        room = str(disc) + "::RESOURCE/ROOM.CND"
+        stats = await call("audit", source=str(disc), profile="indy")
+        assert stats["passed"] == 2 and list(stats["cnd_aliases"].values()) == [[0, 2]]
+        tiles = str(root / "tiles")
+        await call("export_library", source=str(disc), output=tiles)
+        restored = root / "copy.cnd"
+        result = await call(
+            "rebuild_library",
+            source=tiles,
+            archive=room,
+            output=str(restored),
+            profile="indy",
+        )
+        assert result["verified"] == 2 and restored.read_bytes() == level()
+        changed = await call(
+            "patch_cnd",
+            source=room,
+            output=str(root / "changed.cnd"),
+            members={"West_wall.mat": out},
+            relayout=True,
+        )
+        assert changed["members"]["West_wall.mat"]["cnd_slots"] == [0, 2]
+        packed = str(root / "source.gob")
+        patched = str(root / "patched.gob")
+        await call("pack", output=packed, members={"mat/example.mat": out})
+        replacement = str(painted / "parts/mat/iris.mat")
+        plan = await call(
+            "patch_library",
+            source=packed,
+            output=patched,
+            members={"mat/example.mat": replacement},
+            profile="jk",
+            dry_run=True,
+        )
+        checked = await call(
+            "patch_library",
+            expected_plan=plan["plan_sha256"],
+            source=packed,
+            output=patched,
+            members={"mat/example.mat": replacement},
+            profile="jk",
+        )
+        assert checked["verified"] == 1 and checked["sha256"] == plan["planned_sha256"]
+        assert (await call("inspect", source=patched + "::mat/example.mat"))[
+            "cel_count"
+        ] == 4
         duplicate = str(root / "repeat.mat")
         arranged = await call(
             "arrange", source=out, order=[0, 0], levels=2, output=duplicate

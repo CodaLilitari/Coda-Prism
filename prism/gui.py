@@ -61,6 +61,7 @@ from .core import (
     save_bytes,
 )
 from .darkforces import PALETTES, read_bm
+from .droid_ui import DroidDesk
 from .emission import lit_mask
 from .library_ui import LibraryDesk, RebuildDesk
 from .lightdesk import LightDesk
@@ -68,6 +69,7 @@ from .material_ui import MaskDesk, RepairDesk
 from .mip_ui import MipDesk
 from .pack_ui import PackDesk
 from .palette_ui import PaletteDesk
+from .patch_ui import PatchDesk
 from .recipes import read_recipe, stem
 from .sequence_ui import SequenceDesk
 from .specimens import STUDIES, specimen
@@ -183,6 +185,7 @@ class Studio(QMainWindow):
         self.browser = Browser(self)
         self.collection = []
         self.library_path = None
+        self.indy_library = False
         self.images = []
         self.history = []
         self.revision = 0
@@ -237,6 +240,7 @@ class Studio(QMainWindow):
             ("Open folder…", self.folder),
             ("Search and export…", lambda: self.workbench(LibraryDesk)),
             ("Rebuild a library…", lambda: self.workbench(RebuildDesk)),
+            ("Patch an archive…", lambda: self.workbench(PatchDesk)),
             ("Scan current archive or folder", self.audit),
             ("Repair mip counts or alpha flags…", lambda: self.workbench(RepairDesk)),
             ("Export Mat16 project…", lambda: self.stage("mat16s")),
@@ -283,6 +287,7 @@ class Studio(QMainWindow):
             ("Undo cel edit", self.undo),
             ("Export animation or contact sheet…", self.proof),
             ("Stage for RED + Blender-Sith…", lambda: self.stage("handoff")),
+            ("DroidWorks paint…", lambda: self.workbench(DroidDesk)),
             ("JKGM replacement packs…", lambda: self.workbench(PackDesk)),
             ("Stage JK Zone archive…", lambda: self.stage("zone")),
             ("Inspect material…", self.report),
@@ -691,6 +696,7 @@ class Studio(QMainWindow):
         self.library_timer.stop()
         self.library_path = src
         self.collection = items
+        self.indy_library = any(".cnd::" in str(ref).lower() for ref in items)
         self.search.clear()
         self.files.blockSignals(True)
         self.files.clear()
@@ -716,7 +722,7 @@ class Studio(QMainWindow):
             it = self.files.item(i)
             hide = (
                 text.casefold()
-                not in (it.text() + " " + it.toolTip().split("::")[-1]).casefold()
+                not in (it.text() + " " + it.toolTip().split("::", 1)[-1]).casefold()
             )
             it.setHidden(hide)
             count += int(not hide)
@@ -911,6 +917,23 @@ class Studio(QMainWindow):
         self.channel.setCurrentIndex(0)
         if self.original:
             fmt = self.original.format
+            if (
+                loading
+                and isinstance(self.ref, str)
+                and not self.preferences.keep_output.isChecked()
+            ):
+                containers = self.ref.lower().replace("\\", "/").split("::")[:-1]
+                if self.indy_library or any(n.endswith(".cnd") for n in containers):
+                    select(self.profiles, "indy")
+                elif any(n.endswith(".lab") for n in containers):
+                    select(self.profiles, "grim")
+                elif any(
+                    n.rsplit("/", 1)[-1] in ("dwcd.gob", "dwhd.gob", "dwmin.gob")
+                    for n in containers
+                ):
+                    select(self.profiles, "droid")
+                elif any(n.endswith(".goo") for n in containers):
+                    select(self.profiles, "mots")
             if fmt not in PROFILES[self.profiles.currentData()].formats:
                 select(self.profiles, "custom")
             self.sync_format(fmt)
@@ -1302,7 +1325,7 @@ class Studio(QMainWindow):
             self,
             "Choose colormap",
             "",
-            "Palettes (*.cmp *.pal *.gpl *.vga *.act *.gob *.goo *.lab)",
+            "Palettes (*.cmp *.pal *.gpl *.vga *.act *.gob *.goo *.lab *.iso)",
         )[0]
         if not path:
             return
@@ -1864,9 +1887,9 @@ class Studio(QMainWindow):
         QMessageBox.information(
             self,
             "Using Coda Prism",
-            "Open a MAT, image or archive, or drag files into the studio. Choose a matching CMP for indexed color. "
+            "Open a MAT, image, archive or ISO, or drag files into the studio. Choose a matching CMP for indexed color. "
             "A newly opened MAT keeps its original bytes. Adjusting settings rebuilds all textures and mip levels from the visible source cels. "
-            "Use an editable mip folder to change individual levels in place.\n\n"
+            "Use an editable mip folder for individual levels. Under Libraries and projects, patch a copy of an archive to preserve other resources.\n\n"
             "Ctrl+O   Open     Ctrl+S   Save MAT     Ctrl+E   Export PNG\n"
             "Space   Play     T   Tile     F   Fit     Ctrl+Z   Undo cel change\n"
             "Wheel   Zoom     Drag   Pan     Double-click   Fit\n\n"

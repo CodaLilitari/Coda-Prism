@@ -12,11 +12,12 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFormLayout,
     QHeaderView,
+    QInputDialog,
     QSpinBox,
     QTableView,
 )
 
-from . import codec, library
+from . import archives, codec, library
 from .core import ARCHIVES, PROFILES, json_bytes, save_bytes
 from .tool_ui import Workbench, captured_palette, line, note, panel, row, scroll
 from .widgets import button, combo, label
@@ -114,6 +115,38 @@ def integer(lo, hi, n):
     field.setRange(lo, hi)
     field.setValue(n)
     return field
+
+
+def choose_disc(owner, path):
+    if not path.lower().endswith(".iso"):
+        return path
+    try:
+        with archives.open_archive(path) as disc:
+            parts = disc.containers()
+    except (OSError, ValueError) as exc:
+        owner.message(str(exc), True)
+        return None
+    if not parts:
+        owner.message("The disc contains no patchable libraries.", True)
+        return None
+    chosen, ok = QInputDialog.getItem(
+        owner,
+        "Disc library",
+        "Select a resource to copy out of the image",
+        parts,
+        0,
+        False,
+    )
+    return path + "::" + chosen if ok else None
+
+
+def current_archive(owner):
+    path = str(owner.library_path or "")
+    if path.lower().endswith(".iso"):
+        parts = str(owner.ref).split("::")
+        if len(parts) >= 3 and parts[0] == path:
+            return "::".join(parts[:2])
+    return path if path.lower().endswith(ARCHIVES) else ""
 
 
 def collection(owner):
@@ -376,6 +409,7 @@ class RebuildDesk(Workbench):
                 ("Jedi Knight  ·  GOB", "gob"),
                 ("Mysteries of the Sith  ·  GOO", "goo"),
                 ("Infernal Machine  ·  CND", "cnd"),
+                ("Patch a copy of the original", "archive"),
             ]
         )
         self.profile = combo([(v.title, k) for k, v in PROFILES.items()])
@@ -386,11 +420,18 @@ class RebuildDesk(Workbench):
         self.level = line("Original level.cnd or resource.gob::ndy/level.cnd")
         self.select_level = button("Level…", self.choose_level)
         col.addLayout(row((self.level, 1), self.select_level))
+        self.relayout = QCheckBox("Allow CND size, mip or 16-bit format changes")
+        self.relayout.setToolTip(
+            "Changing texture dimensions may require matching UV edits."
+        )
+        col.addWidget(self.relayout)
         self.type.currentIndexChanged.connect(self.kind)
         if owner.profiles.currentData() in ("mots", "indy"):
             self.type.setCurrentIndex(
                 1 if owner.profiles.currentData() == "mots" else 2
             )
+        if owner.profiles.currentData() in ("droid", "grim"):
+            self.type.setCurrentIndex(self.type.findData("archive"))
         self.kind()
         self.info_text = note(
             "Check the edited workspace before building. Prism reads each output material back from the new archive. If a sparse build has no changes, no archive is created."
@@ -407,7 +448,22 @@ class RebuildDesk(Workbench):
             )
         )
         self.body.addWidget(panel_body)
+        self.review = None
+        for event in (
+            self.folder.textChanged,
+            self.level.textChanged,
+            self.type.currentIndexChanged,
+            self.profile.currentIndexChanged,
+            self.sparse.toggled,
+            self.relayout.toggled,
+        ):
+            event.connect(self.invalidate)
         self.message("The original files remain untouched.")
+
+    def invalidate(self):
+        self.review = self.last = None
+        self.details.setEnabled(False)
+        self.changes.clear()
 
     def choose(self):
         path = QFileDialog.getExistingDirectory(self, "Choose a library workspace")
@@ -417,23 +473,59 @@ class RebuildDesk(Workbench):
 
     def choose_level(self):
         path = QFileDialog.getOpenFileName(
-            self, "Choose original CND", "", "Level (*.cnd)"
+            self,
+            "Choose original resource",
+            "",
+            PICK_ARCHIVE if self.type.currentData() == "archive" else "Level (*.cnd)",
         )[0]
-        if path:
-            self.level.setText(path)
+        if path and (chosen := choose_disc(self, path)):
+            self.level.setText(chosen)
 
     def kind(self):
         fmt = self.type.currentData()
-        self.level.setEnabled(fmt == "cnd")
-        self.select_level.setEnabled(fmt == "cnd")
-        self.profile.setCurrentIndex(
-            self.profile.findData({"gob": "jk", "goo": "mots", "cnd": "indy"}[fmt])
+        full = fmt == "archive"
+        self.level.setEnabled(full or fmt == "cnd")
+        self.select_level.setEnabled(full or fmt == "cnd")
+        self.select_level.setText("Original…" if full else "Level…")
+        self.level.setPlaceholderText(
+            "GOB, GOO, LAB, CND or disc.iso::resource/archive.gob"
+            if full
+            else "Original level.cnd or resource.gob::ndy/level.cnd"
         )
+        self.relayout.setVisible(full)
+        self.relayout.setChecked(False)
+        self.sparse.setText(
+            "Apply only changed materials to the copy"
+            if full
+            else "Write changed materials only"
+        )
+        if full and not self.level.text():
+            self.level.setText(current_archive(self.owner))
+        target = {"gob": "jk", "goo": "mots", "cnd": "indy"}.get(
+            fmt, self.owner.profiles.currentData()
+        )
+        self.profile.setCurrentIndex(self.profile.findData(target))
         if hasattr(self, "changes"):
             self.changes.clear()
 
+    def output_type(self):
+        if self.type.currentData() != "archive":
+            return self.type.currentData()
+        source = self.level.text().strip()
+        if source.lower().endswith(".iso"):
+            if not (source := choose_disc(self, source)):
+                return None
+            self.level.setText(source)
+        suffix = Path(source).suffix.lower().lstrip(".")
+        if suffix not in ("gob", "goo", "lab", "cnd"):
+            self.message("Choose the original archive to patch.", True)
+            return None
+        return suffix
+
     def build(self):
-        suffix = self.type.currentData()
+        suffix = self.output_type()
+        if not suffix:
+            return
         path = QFileDialog.getSaveFileName(
             self, "Choose a new file", "edits." + suffix, f"Resource (*.{suffix})"
         )[0]
@@ -441,10 +533,13 @@ class RebuildDesk(Workbench):
             self.start(path)
 
     def start(self, dest):
-        suffix = self.type.currentData()
-        level = self.level.text().strip() if suffix == "cnd" else None
+        suffix = self.output_type()
+        if not suffix:
+            return
+        full = self.type.currentData() == "archive"
+        level = self.level.text().strip() if self.type.currentData() == "cnd" else None
         folder = self.folder.text().strip()
-        if not folder or (suffix == "cnd" and not level):
+        if not folder or (not full and suffix == "cnd" and not level):
             return self.message(
                 "Choose the workspace and the required source level.", True
             )
@@ -457,6 +552,9 @@ class RebuildDesk(Workbench):
             "output": dest or "check." + suffix,
             "dry_run": not dest,
             "level": level,
+            "archive": self.level.text().strip() if full else None,
+            "relayout": full and self.relayout.isChecked(),
+            "expected_plan": self.review if full and dest else None,
         }
         pal = self.owner.pal
         self.changes.clear()
@@ -466,6 +564,7 @@ class RebuildDesk(Workbench):
 
     def receive(self, result):
         self.last = result
+        self.review = result.get("plan_sha256")
         self.changes.setText(
             f"{result['byte_exact']:,} byte-exact   ·   {result['selected']:,} selected   ·   {result['verified']:,} verified after writing"
         )

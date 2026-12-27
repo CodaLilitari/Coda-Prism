@@ -270,5 +270,256 @@ class ArchiveTests(unittest.TestCase):
             self.assertEqual(read_bytes(f"{self.gob}::mat/next.mat"), b"y" * 100)
 
 
+class CopyTests(unittest.TestCase):
+    def setUp(self):
+        from PIL import Image
+
+        from prism.core import Options, encode
+
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.tile = encode(
+            [Image.new("RGBA", (8, 4), "teal")],
+            Options(profile="indy", format="rgba5551", mips=3),
+        )[0].to_bytes()
+        self.wall = encode(
+            [Image.new("RGB", (1, 1), "black")] * 2,
+            Options(profile="indy", format="rgb565", mips=1),
+        )[0].to_bytes()
+        self.src = self.root / "old.gob"
+        self.dest = self.root / "new.gob"
+        self.key = "ndy/world.cnd::tile.mat"
+        self.original = level_data()
+
+    def test_multiple_cnds_and_standalone_restore(self):
+        from prism.patches import apply_bytes
+
+        data = {
+            "loose.mat": self.tile,
+            "ndy/world.cnd": self.original,
+            "ndy/static.cnd": self.original,
+            "final.txt": b"last",
+        }
+        write_archive(self.src, data)
+        assets = {
+            self.key: self.tile,
+            "ndy/world.cnd::wall.mat": self.wall,
+            "ndy/static.cnd::wall.mat": self.wall,
+            "loose.mat": self.wall,
+        }
+        before = self.src.read_bytes()
+        originals = {k: read_bytes(f"{self.src}::{k}") for k in assets}
+        with self.assertRaisesRegex(ArchiveError, "relayout"):
+            apply_bytes(self.src, self.dest, assets)
+        plan = apply_bytes(self.src, self.dest, assets, relayout=True, dry_run=True)
+        self.assertFalse(self.dest.exists())
+        self.assertEqual(plan["members"][self.key]["after"], [8, 4, 1, 3])
+        result = apply_bytes(
+            self.src,
+            self.dest,
+            dict(reversed(list(assets.items()))),
+            relayout=True,
+            expected_plan=plan["plan_sha256"],
+        )
+        self.assertEqual(result["verified"], 4)
+        self.assertEqual(result["sha256"], plan["planned_sha256"])
+        self.assertEqual(result["plan_sha256"], plan["plan_sha256"])
+        self.assertEqual(self.src.read_bytes(), before)
+        self.assertEqual(self.dest.stat().st_size, plan["bytes"])
+        inner = read_bytes(f"{self.dest}::ndy/world.cnd")
+        self.assertEqual(len(inner), len(self.original) + 64)
+        self.assertEqual(len(inner), struct.unpack_from("<I", inner)[0])
+        self.assertEqual(inner[4:1633], self.original[4:1633])
+        self.assertTrue(inner.endswith(b"OTHER SECTIONS"))
+        self.assertEqual(read_bytes(f"{self.dest}::final.txt"), b"last")
+        self.assertEqual(read_bytes(f"{self.dest}::{self.key}"), self.tile)
+        self.assertEqual(
+            read_bytes(f"{self.dest}::ndy/static.cnd::tile.mat"),
+            read_bytes(f"{self.src}::ndy/static.cnd::tile.mat"),
+        )
+        restored = self.root / "back.gob"
+        apply_bytes(self.dest, restored, originals, relayout=True)
+        self.assertEqual(restored.read_bytes(), before)
+
+    def test_resize_cnd_only(self):
+        from prism.operations import patch_cnd
+
+        write_archive(self.src, {"world.cnd": self.original})
+        path = self.root / "new.cnd"
+        src = f"{self.src}::world.cnd"
+        tile = self.root / "new.mat"
+        tile.write_bytes(self.tile)
+        plan = patch_cnd(
+            src, str(path), {"tile.mat": str(tile)}, relayout=True, dry_run=True
+        )
+        self.assertFalse(path.exists())
+        report = patch_cnd(src, str(path), {"tile.mat": str(tile)}, relayout=True)
+        self.assertEqual(report["bytes"], plan["bytes"])
+        self.assertEqual(read_bytes(f"{path}::tile.mat"), self.tile)
+        with self.assertRaises(FileExistsError):
+            patch_cnd(src, str(path), {"tile.mat": str(tile)}, relayout=True)
+
+    def test_cnd_empty_reference_and_opaque_tail(self):
+        from prism.patches import apply_bytes
+
+        data = bytearray(self.original)
+        struct.pack_into("<II", data, 1368, 3, 3)
+        record = struct.pack("<64s18I", b"ref.mat", 0, 0, 0, 0, *RGB565)
+        data[1637:1637] = record
+        struct.pack_into("<I", data, 0, len(data))
+        write_archive(self.src, {"ndy/world.cnd": bytes(data)})
+        apply_bytes(self.src, self.dest, {self.key: self.tile}, relayout=True)
+        block = read_bytes(f"{self.dest}::ndy/world.cnd")
+        self.assertEqual(block[1637 : 1637 + 136], record)
+        self.assertEqual(read_bytes(f"{self.dest}::{self.key}"), self.tile)
+        self.assertEqual(struct.unpack_from("<I", block, 1633)[0], 104)
+
+    def test_trailing_directory_aliases_and_padding(self):
+        from prism.patches import apply_bytes
+
+        n = len(self.wall)
+        opaque = b"footer with unrecognised fields"
+        # Directory follows both identical copies. A first and last gap must survive.
+        data = b"XY" + self.wall + b"*" + self.wall + b"end"
+        rows = [
+            (14, n, b"Mat\\h.mat"),
+            (15 + n, n, b"MAT/h.mat"),
+            (15 + 2 * n, 3, b"help.txt"),
+        ]
+        header = struct.pack("<4sII", b"GOB ", 20, 12 + len(data))
+        table = struct.pack("<I", 3) + b"".join(
+            struct.pack("<II128s", *r) for r in rows
+        )
+        original = header + data + table + opaque
+        self.src.write_bytes(original)
+        apply_bytes(self.src, self.dest, {"mat/h.mat": self.tile})
+        edited = self.dest.read_bytes()
+        self.assertEqual(edited[12:14], b"XY")
+        self.assertTrue(edited.endswith(opaque))
+        self.assertEqual(edited.count(self.tile), 2)
+        self.assertEqual(read_bytes(f"{self.dest}::help.txt"), b"end")
+        restored = self.root / "back.gob"
+        apply_bytes(self.dest, restored, {"mat/h.mat": self.wall})
+        self.assertEqual(restored.read_bytes(), original)
+
+    def test_lab_name_table_and_flags(self):
+        from prism import droid
+        from prism.patches import apply_bytes
+
+        study = droid.load_part("sample:hatch")
+        tex = study.base.to_bytes()
+        pal = study.palette.to_bytes()
+        src, dest = self.root / "original.lab", self.root / "new.lab"
+        names = b"Panel.MAT\0test.cmp\0TEXT.TXT\0"
+        p = 64 + len(names)
+        header = struct.pack("<4sIII", b"LABN", 65536, 3, len(names))
+        rows = struct.pack(
+            "<12I",
+            0,
+            p,
+            len(tex),
+            7,
+            10,
+            p + len(tex),
+            len(pal),
+            23,
+            19,
+            p + len(tex) + len(pal),
+            4,
+            9,
+        )
+        src.write_bytes(header + rows + names + tex + pal + b"TEST")
+        other = study.variant.to_bytes()
+        apply_bytes(
+            src, dest, {"panel.mat": other, "test.cmp": pal + b"!"}, profile="grim"
+        )
+        self.assertEqual(read_bytes(f"{dest}::Panel.MAT"), other)
+        self.assertEqual(read_bytes(f"{dest}::text.txt"), b"TEST")
+        self.assertEqual(dest.read_bytes()[64:p], names)
+        out = self.root / "back.lab"
+        apply_bytes(dest, out, {"Panel.MAT": tex, "test.cmp": pal}, profile="grim")
+        self.assertEqual(src.read_bytes(), out.read_bytes())
+
+    def test_reject_stale_or_incompatible(self):
+        from prism.codec import solid_mat
+        from prism.patches import apply_bytes
+
+        write_archive(
+            self.src,
+            {"ndy/world.cnd": self.original, "text": b"other", "loose.mat": self.tile},
+        )
+        for edits in (
+            {self.key: self.wall},
+            {self.key: solid_mat([1]).to_bytes()},
+            {self.key: self.tile, self.key.upper(): self.tile},
+            {"text": self.tile},
+            {"missing.mat": self.wall},
+            {"loose.mat": b"not a material"},
+            {},
+        ):
+            with self.subTest(keys=list(edits)), self.assertRaises(ValueError):
+                apply_bytes(self.src, self.dest, edits, relayout=True)
+            self.assertFalse(self.dest.exists())
+        with self.assertRaisesRegex(ArchiveError, "changed"):
+            apply_bytes(
+                self.src,
+                self.dest,
+                {self.key: self.tile},
+                expected={self.key: "stale"},
+                relayout=True,
+            )
+        self.assertFalse(self.dest.exists())
+
+    def test_plan_guards_both_replaced_and_unchanged_bytes(self):
+        from prism.patches import apply_bytes
+
+        write_archive(
+            self.src,
+            {"wall.mat": self.wall, "prop.mat": self.tile, "opaque.bin": b"old"},
+        )
+        assets = {"wall.mat": self.tile}
+        raw = self.src.read_bytes()
+        plan = apply_bytes(self.src, self.dest, assets, dry_run=True)
+        token = plan["plan_sha256"]
+        # A changed input must be detected even when it is about to be replaced
+        # and the resulting bytes would be indistinguishable.
+        self.assertIn(self.wall, raw)
+        for updated in (
+            raw.replace(self.wall, self.wall[:-1] + b"!", 1),
+            raw[:-1] + b"?",
+        ):
+            self.src.write_bytes(updated)
+            with self.assertRaisesRegex(ArchiveError, "plan changed"):
+                apply_bytes(self.src, self.dest, assets, expected_plan=token)
+        self.src.write_bytes(raw)
+        with self.assertRaisesRegex(ArchiveError, "plan changed"):
+            apply_bytes(
+                self.src, self.dest, {"wall.mat": self.wall}, expected_plan=token
+            )
+        self.assertEqual(list(self.root.iterdir()), [self.src])
+        different = self.root / "elsewhere.gob"
+        actual = apply_bytes(self.src, different, assets, expected_plan=token)
+        self.assertEqual(actual["sha256"], plan["planned_sha256"])
+
+    def test_disk_readback_failure_never_publishes(self):
+        from unittest.mock import patch
+
+        from prism import patches
+
+        write_archive(self.src, {"panel.mat": self.wall})
+        write = patches._write
+
+        def wrong(*args):
+            checksum = write(*args)
+            args[1].seek(-1, 2)
+            args[1].write(b"\xff")
+            return checksum
+
+        with patch.object(patches, "_write", wrong), self.assertRaises(ArchiveError):
+            patches.apply_bytes(self.src, self.dest, {"panel.mat": self.tile})
+        self.assertEqual(list(self.root.iterdir()), [self.src])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,6 @@
 # Installing and updating Prism
 
-Download the [stable release](https://github.com/CodaLilitari/Coda-Prism/releases/latest) for your OS and CPU. Extract it into a **new directory**, retaining the whole `CodaPrism` folder. Your artwork and workspaces belong outside that folder. Version 0.1 users install 0.2 manually to get the updater.
+Download the [stable release](https://github.com/CodaLilitari/Coda-Prism/releases/latest) for your OS and CPU. Extract it into a **new directory**, retaining the whole `CodaPrism` folder. Your artwork and workspaces belong outside that folder. Version 0.1 users install the current release manually to get the updater.
 
 | Platform | Portable build | How to start |
 | --- | --- | --- |
@@ -46,7 +46,7 @@ From a trusted build for the same platform, download to a fresh folder or use an
 
 ~~~powershell
 .\prism.exe update download received
-.\prism.exe update verify received\updates.json received\Coda-Prism-0.2.0-windows-x64.zip
+.\prism.exe update verify received\updates.json received\Coda-Prism-0.3.0-windows-x64.zip
 ~~~
 
 The second command works offline. It checks the Ed25519 signature of the manifest payload, then the exact filename, byte count and SHA-256 for the running platform. The public key in 0.2 is `dd5a23239b3fc87c92a3be7bebbdcfc3e447f81a66edf3369f9b77ce8c7a6ec3`. The signed payload binds all six native archives to one release version and source revision. The installer also checks the unpacked tree and distribution identity. The wheel and source archives are outside this update channel. A Python install can use the `updates` extra for checks and downloads. Update the environment with its own package manager.

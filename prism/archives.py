@@ -11,7 +11,7 @@ import struct
 import tempfile
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import BinaryIO
 
@@ -20,7 +20,7 @@ class ArchiveError(ValueError):
     """Bad archive structure, ambiguous member, or incompatible replacement."""
 
 
-ARCHIVE_SUFFIXES = (".gob", ".goo", ".cnd", ".lab")
+ARCHIVE_SUFFIXES = (".gob", ".goo", ".cnd", ".lab", ".iso")
 _MAX_ENTRIES = 100_000
 _READ_LIMIT = 512 * 1024 * 1024
 _GOB_ENTRY = struct.Struct("<II128s")
@@ -60,6 +60,9 @@ class _Entry:
     size: int
     # Only CND material records have a layout. GOB contents are opaque bytes.
     layout: tuple[int, ...] = ()
+    record: int = 0  # Absolute offset of the directory offset or CND layout words.
+    slot: int | None = None
+    aliases: tuple[_Entry, ...] = ()
 
 
 def _gob(stream: BinaryIO, size: int) -> Iterator[_Entry]:
@@ -80,13 +83,15 @@ def _gob(stream: BinaryIO, size: int) -> Iterator[_Entry]:
     if count > _MAX_ENTRIES or end > size:
         raise ArchiveError("Invalid GOB directory count")
     records = _read(stream, directory + 4, count * record.size)
-    for offset, length, field in record.iter_unpack(records):
+    for i, (offset, length, field) in enumerate(record.iter_unpack(records)):
         if offset + length > size or (
             length
             and (offset < start or (offset < end and offset + length > directory))
         ):
             raise ArchiveError("GOB payload overlaps metadata or lies outside the file")
-        yield _Entry(_decode_name(field), offset, length)
+        yield _Entry(
+            _decode_name(field), offset, length, record=directory + 4 + i * record.size
+        )
 
 
 def _lab(stream: BinaryIO, size: int) -> Iterator[_Entry]:
@@ -103,11 +108,13 @@ def _lab(stream: BinaryIO, size: int) -> Iterator[_Entry]:
         raise ArchiveError("Invalid Grim LAB header or directory")
     names = _read(stream, start, strings)
     entries = _read(stream, 16, 16 * count)
-    for index, offset, length, _ in struct.iter_unpack("<4I", entries):
+    for i, (index, offset, length, _) in enumerate(struct.iter_unpack("<4I", entries)):
         stop = names.find(b"\0", index, index + 1024)
         if stop < 0 or offset + length > size or (length and offset < end):
             raise ArchiveError("Invalid Grim LAB name or payload location")
-        yield _Entry(_decode_name(names[index:stop]), offset, length)
+        yield _Entry(
+            _decode_name(names[index:stop]), offset, length, record=20 + i * 16
+        )
 
 
 def _level_sizes(layout: tuple[int, ...]) -> tuple[int, ...]:
@@ -150,14 +157,21 @@ def _cnd(stream: BinaryIO, level: _Entry) -> Iterator[_Entry]:
         raise ArchiveError("CND material buffer exceeds level size")
     records = _read(stream, pos + 4, count * _CND_ENTRY.size)
     cursor = first
-    for field, *values in _CND_ENTRY.iter_unpack(records):
+    for i, (field, *values) in enumerate(_CND_ENTRY.iter_unpack(records)):
         if not values[2] or not values[3]:
             continue  # No stored pixels, e.g. a reference to a shared material.
         layout = tuple(values)
         length = sum(_level_sizes(layout)) * layout[2]
         if cursor + length > first + pixel_bytes:
             raise ArchiveError("CND texture exceeds material buffer")
-        yield _Entry(_decode_name(field), cursor, length, layout)
+        yield _Entry(
+            _decode_name(field),
+            cursor,
+            length,
+            layout,
+            pos + 4 + i * _CND_ENTRY.size + 64,
+            i,
+        )
         cursor += length
     if cursor != first + pixel_bytes:
         raise ArchiveError("CND material sizes do not account for all stored pixels")
@@ -189,13 +203,15 @@ def _material(stream: BinaryIO, entry: _Entry) -> bytes:
 
 def _index(entries: Iterator[_Entry], stream: BinaryIO) -> dict[str, _Entry]:
     table = {}
+    aliases = {}
     compare_budget = _READ_LIMIT
     for entry in entries:
         key = entry.name.casefold()
         if key in table:
-            # DroidWorks ships duplicate images. Collapse exact aliases only.
+            # DroidWorks repeats images and two retail Jones levels repeat MAT slots.
+            # Coalesce only byte-identical payloads with identical descriptors.
             previous = table[key]
-            if previous.size != entry.size or previous.layout or entry.layout:
+            if previous.size != entry.size or previous.layout != entry.layout:
                 raise ArchiveError(f"Ambiguous archive member {entry.name!r}")
             if previous.offset != entry.offset:
                 compare_budget -= entry.size
@@ -207,8 +223,11 @@ def _index(entries: Iterator[_Entry], stream: BinaryIO) -> dict[str, _Entry]:
                         stream, entry.offset + i, length
                     ):
                         raise ArchiveError(f"Ambiguous archive member {entry.name!r}")
+            aliases.setdefault(key, []).append(entry)
             continue
         table[key] = entry
+    for key, group in aliases.items():
+        table[key] = replace(table[key], aliases=tuple(group))
     return table
 
 
@@ -229,7 +248,7 @@ class Library:
         )
         self._levels: dict[str, dict[str, _Entry]] = {}
         self._level: _Entry | None = None
-        size = stream.seek(0, os.SEEK_END)
+        size = self._size = stream.seek(0, os.SEEK_END)
         if path.suffix.lower() == ".cnd":
             if level is not None:
                 raise ArchiveError("Only a GOB/GOO can contain a CND level")
@@ -269,11 +288,15 @@ class Library:
                 raise ArchiveError("Expanded archive contains too many entries")
         return result
 
-    def read(self, name: str) -> bytes:
+    def entry(self, name: str) -> _Entry:
         first, sep, last = name.partition("::")
         entry = _lookup(self._entries, first)
         if sep:
             entry = _lookup(self._inside(entry), last)
+        return entry
+
+    def read(self, name: str) -> bytes:
+        entry = self.entry(name)
         if entry.layout:
             return _material(self._stream, entry)
         return _read(self._stream, entry.offset, entry.size)
@@ -281,11 +304,17 @@ class Library:
 
 @contextmanager
 def open_archive(path: str | Path) -> Iterator[Library]:
-    """Open a GOB, GOO, LAB, loose CND, or GOB::level.cnd for repeated reads."""
+    """Open a GOB, GOO, LAB, CND, ISO or nested container for repeated reads."""
     base, sep, level = str(path).partition("::")
     source = Path(base)
     with source.open("rb") as stream:
-        yield Library(stream, source, level if sep else None)
+        if source.suffix.lower() == ".iso":
+            from .disc import Disc
+
+            disc = Disc(stream)
+            yield disc.select(level) if sep else disc
+        else:
+            yield Library(stream, source, level if sep else None)
 
 
 def list_members(path: str | Path, *, all_files: bool = False) -> list[str]:
@@ -390,51 +419,17 @@ def replace_cnd(
     destination: str | Path,
     *,
     overwrite: bool = False,
+    relayout: bool = False,
 ) -> Path:
-    """Copy a level with selected same-layout MAT pixels replaced. Never edit in place."""
-    from .codec import read_mat
+    """Copy a level with selected material replacements. Never edit in place."""
+    from .patches import apply_bytes
 
-    path = Path(destination)
-    if not replacements or path.suffix.lower() != ".cnd":
-        raise ArchiveError("Provide replacements and a .cnd destination")
-    with open_archive(ref) as library:
-        level = library._level
-        if level is None:
-            raise ArchiveError("Select a loose CND or a GOB::level.cnd")
-        changes = {}
-        for name, data in replacements.items():
-            entry = _lookup(library._entries, name)
-            mat = read_mat(data)
-            width, height, count, mips = entry.layout[:4]
-            if (
-                entry.offset in changes
-                or mat.version != 50
-                or mat.kind != 2
-                or tuple(mat.color_info) != entry.layout[4:]
-                or len(mat.cels) != count
-                or len(mat.textures) != count
-                or any(cel.texture != i for i, cel in enumerate(mat.cels))
-                or any(
-                    (tex.width, tex.height, len(tex.levels)) != (width, height, mips)
-                    for tex in mat.textures
-                )
-            ):
-                raise ArchiveError(
-                    f"Expected one matching Jones3D MAT layout for {name}"
-                )
-            pixels = b"".join(plane for tex in mat.textures for plane in tex.levels)
-            if len(pixels) != entry.size:
-                raise ArchiveError(f"Stored pixel length does not match {name}")
-            changes[entry.offset] = pixels
-        with _output(path, overwrite, ref) as output:
-            cursor = level.offset
-            for offset in [*sorted(changes), level.offset + level.size]:
-                while cursor < offset:
-                    block = _read(
-                        library._stream, cursor, min(1024 * 1024, offset - cursor)
-                    )
-                    output.write(block)
-                    cursor += len(block)
-                if offset in changes:
-                    cursor += output.write(changes[offset])
-    return path
+    apply_bytes(
+        ref,
+        destination,
+        replacements,
+        overwrite=overwrite,
+        cnd_only=True,
+        relayout=relayout,
+    )
+    return Path(destination)

@@ -1,20 +1,20 @@
 # Coda Prism
 
-**A material studio for the Sith engine family.** Open a model texture straight from a game archive. See which palette entries stay bright in a dark room, repair an incomplete mip chain or try a high-resolution replacement. The native desktop app, CLI, JSON Lines interface and local MCP server use the same codecs.
+**A material studio for the Sith engine family.** Open a model texture straight from a game archive or disc image. See which palette entries stay bright in a dark room, repair an incomplete mip chain or try a high-resolution replacement. The native desktop app, CLI, JSON Lines interface and local MCP server use the same codecs.
 
 ![Coda Prism showing Iris relay, an original four-cel study, with a decoded RGB565 preview, light slider, cel strip and retail checks](docs/studio.png)
 
-## Get 0.2.0
+## Get 0.3.0
 
 Download one portable archive and extract the entire `CodaPrism` directory. The studio includes original sample materials and works offline without a game installation or system Python.
 
 | Platform | x64 | ARM64 | Studio and command line |
 | --- | --- | --- | --- |
-| Windows | [ZIP](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.2.0/Coda-Prism-0.2.0-windows-x64.zip) | [ZIP](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.2.0/Coda-Prism-0.2.0-windows-arm64.zip) | `Coda Prism.exe` and `prism.exe` |
-| Linux | [tar.gz](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.2.0/Coda-Prism-0.2.0-linux-x64.tar.gz) | [tar.gz](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.2.0/Coda-Prism-0.2.0-linux-arm64.tar.gz) | `./Coda Prism` and `./prism` |
-| macOS | [Intel](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.2.0/Coda-Prism-0.2.0-macos-x64.tar.gz) | [Apple silicon](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.2.0/Coda-Prism-0.2.0-macos-arm64.tar.gz) | `Coda Prism.app` and `./prism` |
+| Windows | [ZIP](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.0/Coda-Prism-0.3.0-windows-x64.zip) | [ZIP](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.0/Coda-Prism-0.3.0-windows-arm64.zip) | `Coda Prism.exe` and `prism.exe` |
+| Linux | [tar.gz](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.0/Coda-Prism-0.3.0-linux-x64.tar.gz) | [tar.gz](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.0/Coda-Prism-0.3.0-linux-arm64.tar.gz) | `./Coda Prism` and `./prism` |
+| macOS | [Intel](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.0/Coda-Prism-0.3.0-macos-x64.tar.gz) | [Apple silicon](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.0/Coda-Prism-0.3.0-macos-arm64.tar.gz) | `Coda Prism.app` and `./prism` |
 
-[Release notes and checksums](https://github.com/CodaLilitari/Coda-Prism/releases/tag/v0.2.0) · [System requirements, signed updates and rollback](docs/updates.md) · [Build from source](docs/build.md)
+[Release notes and checksums](https://github.com/CodaLilitari/Coda-Prism/releases/tag/v0.3.0) · [System requirements, signed updates and rollback](docs/updates.md) · [Build from source](docs/build.md)
 
 Windows binaries are unsigned. The Mac app has an ad hoc signature and has not been notarized. **Automatic updates are off by default.** Click the version badge to choose notifications or automatic staging on a future launch. Project data stays local.
 
@@ -26,6 +26,13 @@ Windows binaries are unsigned. The Mac app has an ad hoc signature and has not b
 4. Use **JKGM** for high-resolution replacements. Check **Coverage** against several loaders. For ordinary Zone mods, **Inspect + bake** stages a GOB or GOO and reports any channels lost in conversion.
 5. From RED, use **Prism…** in the Material Picker or Model Studio's UV inspector when available. From Prism choose **Tools → Stage for RED + Blender-Sith** to send a reviewed copy back. See [editor exchange](docs/interop.md).
 
+## Two guided projects
+
+- **[Paint a DroidWorks part](docs/droidworks.md)** with the original base shading. Try Iris without installing a game, then pick a region by clicking a pixel. Compare the result with the original and export a COLOR pair or a standalone MAT.
+- **[Edit an Infernal Machine level](docs/patching.md)** straight from an ISO. Change a texture, check every affected slot, then save a new GOB or CND. Rebuilds keep unrelated content intact.
+
+![The DroidWorks paint tool comparing two versions of an original Iris surface, with region IDs and a palette](docs/workshop-iris.png)
+
 ## Choose a target
 
 These are authoring presets. Inspectors can read files outside them. A passing preflight covers file rules. See [measured compatibility](docs/verification.md) for the separate runtime and source-data checks.
@@ -35,14 +42,14 @@ These are authoring presets. Inspectors can read files outside them. A passing p
 | `jk` | Retail Jedi Knight, the default | 256 | 4 |
 | `mots` | Retail Mysteries of the Sith | 512 | 4 |
 | `droid` | DroidWorks indexed materials | 256 | 1 |
-| `indy` | Infernal Machine, Jones3D packed color and CND | 256 | 9 |
+| `indy` | Infernal Machine, Jones3D packed color and CND | 512 | 10 |
 | `openjk` | OpenJKDF2 desktop | 4096 | 13 |
 | `fork` | OpenJKDF2 MotS Fixes, including extended JKGM channels | 4096 | 13 |
 | `jkzone` | JK Zone and JKWeb portable mod budget | 1024 | 4 |
 | `grim` | Related Grim Fandango MAT and CMP in original LAB files | 1024 | 1 |
 | `custom` | Explicit layouts for tools and custom readers | 8192 | 14 |
 
-Use indexed output and the right CMP for the original software renderer. For accelerated rendering start with RGB565 or use ARGB1555 for cutouts. Use one level for skies. In `jk`, `mots`, `openjk`, `fork` and `jkzone`, `rgb5551` and `rgba5551` select ARGB1555 with alpha in bit 15. Try **JK wipe** on old cutouts. **Visibility** highlights pixels that could disappear in orange and unexpected opaque pixels in cyan. See the [retail and OpenJKDF2 experiments](docs/runtime.md). Literal low-bit RGBA5551 is available under `indy` and `custom`. Check UV scale before changing dimensions.
+Use indexed output and the right CMP for the original software renderer. For accelerated rendering start with RGB565 or use ARGB1555 for cutouts. Use one level for skies. In `jk`, `mots`, `openjk`, `fork` and `jkzone`, `rgb5551` and `rgba5551` select ARGB1555 with alpha in bit 15. Try **JK wipe** on old cutouts. **Visibility** highlights pixels that could disappear in orange and unexpected opaque pixels in cyan. See the [retail and OpenJKDF2 experiments](docs/runtime.md). Literal low-bit RGBA5551 is available under `indy` and `custom`. Check UV scale before changing dimensions. The `indy` preset accommodates the retail 17-cel rapids and 512-pixel night sky. It warns about extensions beyond the usual dimensions or four levels. See [the disc study](docs/verification.md#infernal-machine-retail-discs).
 
 ## Work headlessly
 
@@ -50,6 +57,7 @@ On Windows use `.\prism.exe` in the extracted directory. On Linux or macOS use `
 
 ~~~powershell
 prism profiles
+prism droid-paint sample:iris iris-kit --edits '{"246":253}' --flatten
 prism find Res2.gob --search 01wblkhd
 prism inspect 'Res2.gob::mat/01wblkhd.mat'
 prism preview 'Res2.gob::mat/01wblkhd.mat' wall.png --palette 'Res2.gob::misc/cmp/01narsh.cmp' --light 24

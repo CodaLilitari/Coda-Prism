@@ -2,17 +2,19 @@
 
 The table describes the workflows found in the reviewed versions. A dash means the evidence reviewed did not establish the feature. It is not a claim that no version, plug-in or companion tool can provide it.
 
-| Workflow | MatMaster 2.0 | JKPaint 0.8 beta | Matt | Mat16 through 1.4.5 | Coda Prism 0.2 |
+| Workflow | MatMaster 2.0 | JKPaint 0.8 beta | Matt | Mat16 through 1.4.5 | Coda Prism 0.3 |
 | --- | --- | --- | --- | --- | --- |
 | Image interchange | Indexed BMP | Current or all frames in numbered 8/24-bit BMP | Common image formats | Bitmap and MAT conversions | PNG, BMP, JPEG, TGA, TIFF, WebP, animated inputs and native indexed planes |
 | Color and alpha | Indexed, color indices | 8/16-bit, black key | Indexed, 565, 1555, 4444, 24 and 32 bit | Indexed, packed and custom 24/32 | Indexed and 11 packed layouts, high and low alpha, black and magenta keys, 16-bit visibility map and repairs |
 | Quantization and CMP selection | Palette choice | Palette import and selection | Palette selection, source colors, Floyd–Steinberg | Palette selection and color conversion | Source lock, candidate comparison, class-aware ordered dithering, Floyd–Steinberg and 64-row remapping |
-| Locate assets | GOB | — | GOB and CMP selection | GOB/GOO and palette selection | GOB, GOO, nested CND, LAB, folders, filtered contact sheets and direct member references |
+| Locate assets | GOB | — | GOB and CMP selection | GOB/GOO and palette selection | ISO 9660, GOB, GOO, nested CND, LAB, folders, filtered contact sheets and direct member references |
 | Cels and mips | Cel manager, up to four levels | Add, shift, delete, cycle, append, generate | Single plane in reviewed conversion path | Animated cels, custom mips | Cel strip, playback, native reorder, merge or detach shared records, replace, append and trim mips |
 | Solid and distant color | Color projects | Color MAT and average fill | Solid and color index controls | Distant fill and transparency | Animated solids, manual and visible-average fills with fullbright control |
 | Edit sets | MTM and BMP | Numbered bitmaps | Batch conversion | Batch processing and Mat16S | MTM, Mat16S, numbered BMP sets, PNG workspaces, changed-only archives |
 | Light and glow | — | CMP color cells, blend generation | Transparency preview | Light slider, index zero and emissive masks | Edit RGB and light cells, generate blends, audit, tint, split glow, fit one MAT to multiple CMPs |
 | Dark Forces | — | — | — | BM import | Raw, RLE, RLE0, switches, animated BM, PAL and paired CMP |
+| DroidWorks parts | — | — | — | — | Resolve COLOR pairs across libraries, repaint indexed regions, preview the workshop and bake a standalone variant |
+| Archive editing | — | — | — | — | Copy and verify selected changes in GOB, GOO, LABN and CND, including repeated slots, altered layouts and multi-level workspaces |
 | Damaged mip tails | — | — | — | — | Complete-plane check, dry run and sparse overlay |
 | Model and level checks | — | — | — | — | 3DO, JKL and NDY references, RED capture, Blender-Sith import and packed-file reopen |
 | Renderer packs | — | — | — | — | JKGM compiler, channels, loader-by-scene lookup, signature controls, fallback MATs and JK Zone fingerprints |
@@ -20,7 +22,7 @@ The table describes the workflows found in the reviewed versions. A dash means t
 
 ## Scope and tradeoffs
 
-Prism preserves its own companion data when exporting to older script formats. It does not promise every historical script dialect or that another editor will retain opaque fields. Individual legacy UI shortcuts and exact quantizer output can differ. Choose the dedicated [mip workspace](codec.md) for a mixed solid and textured MAT. Original Grim LAB and Dark Forces GOB are read-only containers. CND editing preserves the material layout. Use [the verification record](verification.md) to distinguish on-disk support from renderer tests.
+Prism preserves its own companion data when exporting to older script formats. It does not promise every historical script dialect or that another editor will retain opaque fields. Individual legacy UI shortcuts and exact quantizer output can differ. Choose the dedicated [mip workspace](codec.md) for a mixed solid and textured MAT. Prism [patches existing members](patching.md) in original Grim LABN and preserves CND layouts by default. Disc images and Dark Forces GOBs are read-only. Use [the verification record](verification.md) to distinguish on-disk support from renderer tests.
 
 ## Review basis
 

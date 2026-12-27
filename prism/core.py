@@ -54,7 +54,7 @@ PROFILES = {
         ("indexed",),
         256,
         1,
-        note="Single level matches inspected disc textures. Game rendering untested.",
+        note="Single level matches disc textures. Use DroidWorks paint for COLOR masks.",
     ),
     "indy": Profile(
         "Infernal Machine",
@@ -67,8 +67,9 @@ PROFILES = {
             "abgr1555",
             "abgr4444",
         ),
-        256,
-        9,
+        512,
+        10,
+        17,
         note="Jones3D uses one sequential texture per cel.",
     ),
     "openjk": Profile(
@@ -328,6 +329,12 @@ def check(mat, name="jk"):
             warnings.append(
                 f"Texture {i} uses a nonzero key. Some consumers always key index zero."
             )
+    if name == "indy" and any(
+        max(t.width, t.height) > 256 or len(t.levels) > 4 for t in mat.textures
+    ):
+        warnings.append(
+            "The retail night sky has a 512px base. Check larger textures and extended mip chains on your renderer."
+        )
     if name == "mots" and any(max(t.width, t.height) > 256 for t in mat.textures):
         warnings.append(
             "Some stock MotS textures exceed 256 px. Verify UV scale and renderer support."

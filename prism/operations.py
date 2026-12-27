@@ -29,6 +29,7 @@ from .core import (
     save_bytes,
 )
 from .darkforces import BM, PALETTES, bm_import, read_bm
+from .droid import droid_paint, droid_parts
 from .emission import emissive, glow_mask, lit_mask, split_glow
 from .jkgm import _signature as _signature  # noqa: PLC0414  (0.1 script compatibility)
 from .jkgm import (
@@ -42,6 +43,7 @@ from .jkgm import (
 )
 from .library import export_library, find, rebuild_library, suggest_palette
 from .multicmp import fit_palettes
+from .patches import patch_library
 from .planes import encode_level, export_mip, replace_mip
 from .recipes import compile_recipe, recipe
 from .repair import repair
@@ -57,8 +59,19 @@ def profiles() -> dict:
 
 def inspect(source: str, profile: str = "jk") -> dict:
     """Inspect a MAT or CMP, validate the selected target and verify lossless reserialization."""
-    data = archives.read_bytes(source)
+    path, sep, key = str(source).partition("::")
+    slots = []
+    if sep:
+        with archives.open_archive(path) as lib:
+            entry = lib.entry(key)
+            if entry.layout:
+                slots = [s.slot for s in (entry, *entry.aliases)]
+            data = lib.read(key)
+    else:
+        data = archives.read_bytes(source)
     out = {"source": source, "bytes": len(data), "sha256": digest(data)}
+    if slots:
+        out["cnd_slots"] = slots
     if data[:4] == BM:
         return out | read_bm(data)[1]
     if data[:4] != b"CMP " and str(source).lower().endswith(PALETTES):
@@ -99,15 +112,22 @@ def browse(
     limit: int = 100,
     all_files: bool = False,
 ) -> dict:
-    """List archive members. Use archive::member as an input to other tools."""
+    """List archive or ISO members. Use archive::member or disc.iso::library.gob::level.cnd::texture.mat as input to other tools."""
     if offset < 0 or not 1 <= limit <= 10000:
         raise ValueError("Use a nonnegative offset and limit 1–10000.")
-    names = [
-        m
-        for m in archives.list_members(source, all_files=all_files)
-        if search.casefold() in m.casefold()
-    ]
+    with archives.open_archive(source) as lib:
+        metadata = (
+            {"containers": lib.containers()}
+            if str(source).lower().endswith(".iso")
+            else {}
+        )
+        names = [
+            m
+            for m in lib.names(all_files=all_files)
+            if search.casefold() in m.casefold()
+        ]
     return {
+        **metadata,
         "source": source,
         "total": len(names),
         "offset": offset,
@@ -161,7 +181,17 @@ def audit(source: str, profile: str = "jk", search: str = "") -> dict:
             lambda n: archives.read_bytes(Path(source) / n),
         )
     with archives.open_archive(source) as lib:
-        return run(lib.names(), lib.read)
+        names = lib.names()
+        report = run(names, lib.read)
+        aliases = {}
+        for name in names:
+            if name.lower().endswith(".mat") and search.casefold() in name.casefold():
+                entry = lib.entry(name)
+                if entry.aliases and entry.layout:
+                    aliases[name] = [s.slot for s in (entry, *entry.aliases)]
+        if aliases:
+            report["cnd_aliases"] = aliases
+        return report
 
 
 def extract(source: str, output: str) -> dict:
@@ -187,12 +217,25 @@ def pack(output: str, members: dict[str, str]) -> dict:
     return {"output": output, "verified": len(assets)}
 
 
-def patch_cnd(source: str, output: str, members: dict[str, str]) -> dict:
-    """Create a new Jones CND with named layout-compatible MAT replacements."""
-    archives.replace_cnd(
-        source, {k: archives.read_bytes(v) for k, v in members.items()}, output
+def patch_cnd(
+    source: str,
+    output: str,
+    members: dict[str, str],
+    relayout: bool = False,
+    dry_run: bool = False,
+    expected_plan: str | None = None,
+) -> dict:
+    """Create a new Jones CND with named MAT replacements. Relayout permits resizing, mip or format changes while keeping the cel count. Set expected_plan to plan_sha256 from a dry run."""
+    if not source.lower().endswith(".cnd"):
+        raise ValueError("Select a loose or archived CND level.")
+    return patch_library(
+        source,
+        output,
+        members,
+        relayout=relayout,
+        dry_run=dry_run,
+        expected_plan=expected_plan,
     )
-    return {"output": output, "replaced": list(members)}
 
 
 def render(source, palette=None, cel=0, mip=0, light=63, channel="rgba", tile=1):
@@ -712,11 +755,14 @@ COMMANDS = {
         extract,
         pack,
         patch_cnd,
+        patch_library,
         preview,
         convert,
         solid,
         arrange,
         normalize_alpha,
+        droid_parts,
+        droid_paint,
         bm_import,
         recipe,
         compile_recipe,

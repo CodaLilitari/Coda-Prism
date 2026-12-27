@@ -201,6 +201,17 @@ def test_library_to_sparse_overlay(studio, tmp_path):
         wait(lambda: not r.busy)
         assert path.is_file() and r.last["verified"] == 1, r.info.text()
         assert ops.browse(str(path))["total"] == 1
+        r.type.setCurrentIndex(r.type.findData("archive"))
+        assert r.level.text() == studio.library_path and r.relayout.isVisible()
+        copy = tmp_path / "patched.gob"
+        r.start(str(copy))
+        wait(lambda: not r.busy)
+        assert copy.is_file() and r.last["verified"] == 1, r.info.text()
+        assert r.last["members"]["3do/mat/skin.mat"]["output_sha256"]
+        assert (
+            ops.inspect(f"{path}::3do/mat/skin.mat")["sha256"]
+            == ops.inspect(f"{copy}::3do/mat/skin.mat")["sha256"]
+        )
     finally:
         r.close()
 
@@ -515,3 +526,123 @@ def test_explicit_replacement_backups(studio, tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="backup path"):
         desktop_save(dest, old, True)
     assert dest.read_bytes() == changed and backup.read_bytes() == b"keep this"
+
+
+def test_droid_picker_and_export(studio, tmp_path, monkeypatch):
+    from PySide6.QtCore import QPoint
+    from PySide6.QtTest import QTest
+
+    from prism.droid_ui import DroidDesk
+
+    studio.ref = None
+    studio.library_path = None
+    desk = DroidDesk(studio)
+    desk.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    desk.show()
+    monkeypatch.setattr(desk, "confirm", lambda: True)
+    try:
+        wait(lambda: not desk.busy)
+        assert desk.part and desk.list.count() == 5, desk.info.text()
+        assert desk.part.name == "iris.mat"
+        desk.canvas.grab()
+        rect = desk.canvas.box
+        center = rect.center()
+        QTest.mouseClick(desk.canvas, Qt.MouseButton.LeftButton, pos=center)
+        assert desk.index == 241
+        QTest.mouseClick(
+            desk.canvas,
+            Qt.MouseButton.LeftButton,
+            pos=center + QPoint(round(0.314 * rect.width()), 0),
+        )
+        assert desk.index == 246
+        QTest.mouseClick(
+            desk.chips, Qt.MouseButton.LeftButton, pos=desk.chips.cell(253).center()
+        )
+        assert desk.edits == {246: 253} and desk.value.value() == 253
+        desk.value.setValue(241)
+        assert desk.last["merged_regions"] == {"241": [241, 246]}
+        desk.revert.click()
+        assert desk.edits == {246: 253}
+        desk.cel.setValue(2)
+        desk.light.setValue(26)
+        for mode in ("Base", "Original", "Mask", "Region", "Wipe", "Painted"):
+            desk.mode.setCurrentText(mode)
+            assert desk.canvas.im.size == (256, 256)
+        expected = desk.canvas.im.tobytes()
+        desk.flat.setChecked(True)
+        dest = tmp_path / "painted kit"
+        desk.write(str(dest))
+        wait(lambda: not desk.busy)
+        assert desk.saved_edits == desk.edits and desk.last["changed_mask_pixels"] > 0
+        assert (dest / "standalone/iris.mat").is_file()
+        with Image.open(dest / "painted/0002.png") as f:
+            assert expected == f.convert("RGBA").tobytes()
+        desk.reset()
+        monkeypatch.setattr(desk, "confirm", lambda: False)
+        desk.select_part(desk.list.item(1))
+        assert desk.part.name == "iris.mat" and not desk.busy
+        monkeypatch.setattr(desk, "confirm", lambda: True)
+        desk.select_part(desk.list.item(1))
+        wait(lambda: not desk.busy)
+        assert desk.part.name == "tidal.mat" and not desk.edits
+        desk.origin.setText(str(dest))
+        assert not desk.save_button.isEnabled() and not desk.list.isEnabled()
+        desk.origin.setText("sample:all")
+        assert desk.save_button.isEnabled() and desk.list.isEnabled()
+        desk.origin.setText(str(dest))
+        desk.scan()
+        wait(lambda: not desk.busy)
+        assert desk.part.name == "iris.mat" and desk.list.count() == 1
+        assert (
+            desk.part.labels
+            == codec.read_mat(dest / "parts/mat/iriscolor.mat").textures[0].levels[0]
+        )
+    finally:
+        wait(lambda: not desk.busy)
+        monkeypatch.setattr(desk, "confirm", lambda: True)
+        desk.reject()
+
+
+def test_patch_archive(studio, tmp_path, monkeypatch):
+    from prism import archives
+    from prism.patch_ui import PatchDesk
+
+    desk = PatchDesk(studio)
+    desk.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    monkeypatch.setattr(desk, "confirm", lambda: True)
+    desk.show()
+    try:
+        wait(lambda: not desk.busy)
+        assert desk.active == "3do/mat/skin.mat" and desk.use_current.isEnabled()
+        assert desk.before.im.size == (16, 16) and not desk.export.isEnabled()
+        desk.use_current.click()
+        wait(lambda: not desk.busy)
+        assert desk.after.im.size == (16, 16) and desk.queued
+        desk.remove.click()
+        assert not desk.queued and not desk.export.isEnabled()
+        update = tmp_path / "new.mat"
+        data = codec.build_mat([Image.new("RGB", (8, 4), "steelblue")]).to_bytes()
+        update.write_bytes(data)
+        desk.queue(str(update), from_file=True)
+        wait(lambda: not desk.busy)
+        update.write_bytes(b"changed since selection")
+        assert desk.queued[desk.active] == data
+        desk.only.click()
+        assert desk.rows.rowCount() == 1
+        desk.check.click()
+        wait(lambda: not desk.busy)
+        assert desk.last["dry_run"]
+        out = tmp_path / "patch.gob"
+        desk.run(str(out))
+        wait(lambda: not desk.busy)
+        assert desk.last["verified"] == 1 and desk.saved == desk.queued
+        assert archives.read_bytes(f"{out}::3do/mat/skin.mat") == data
+        assert archives.read_bytes(studio.ref) != (data)
+        desk.path_field.setText(str(out))
+        assert not desk.export.isEnabled()
+        desk.load()
+        wait(lambda: not desk.busy)
+        assert not desk.queued
+    finally:
+        wait(lambda: not desk.busy)
+        desk.reject()

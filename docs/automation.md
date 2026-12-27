@@ -1,21 +1,22 @@
 # Local automation
 
-The CLI and JSON Lines paths use NumPy and Pillow without loading Qt. The optional MCP server adds a direct PNG view. A desktop window opens when you start the desktop program, run `prism gui` or invoke `prism` without an operation.
+The CLI and JSON Lines paths use NumPy and Pillow without loading Qt. The optional MCP server can return material and DroidWorks previews directly as PNGs. A desktop window opens when you start the desktop program, run `prism gui` or invoke `prism` without an operation.
 
 ## Command convention
 
 Run `prism --help` and `prism convert --help` for current signatures. CLI positional arguments are listed in order. Image sources go before the output. Use hyphens in CLI names, underscores in JSON and `prism_` plus the JSON name in MCP. For example, `light-audit` becomes `light_audit` and `prism_light_audit`. File-writing operations require a new destination. The desktop Save dialog can explicitly replace a file.
 
-The 50 shared operations use the same argument definitions in all three interfaces. MCP adds `prism_view` for 51 tools.
+The 53 shared operations use the same argument definitions in all three interfaces. MCP adds `prism_view` and `prism_droid_view` for 55 tools.
 
 | Task | Operations |
 | --- | --- |
 | Inspect inputs | `profiles`, `inspect`, `browse`, `find`, `audit`, `references` |
 | Produce visual evidence | `preview`, `proof`, `palette`, plus MCP-only `prism_view` |
 | Author and revise | `convert`, `solid`, `arrange`, `batch`, `unpack`, `rebuild`, `repair`, `normalize_alpha`, `bm_import` |
+| Paint DroidWorks parts | `droid_parts`, `droid_paint`, plus MCP-only `prism_droid_view` |
 | Work with physical mips and glow | `export_mip`, `replace_mip`, `emissive`, `split_glow` |
 | Work with CMP data | `make_palette`, `edit_palette`, `average_fill`, `tint`, `ramp`, `light_audit`, `remap`, `fill`, `fit_palettes`, `suggest_palette` |
-| Edit libraries and projects | `extract`, `pack`, `patch_cnd`, `export_library`, `rebuild_library`, `recipe`, `compile_recipe` |
+| Edit libraries and projects | `extract`, `pack`, `patch_cnd`, `patch_library`, `export_library`, `rebuild_library`, `recipe`, `compile_recipe` |
 | Target replacement loaders | `overrides`, `jkgm_signatures`, `jkgm_compile`, `jkgm_coverage`, `jkgm_audit`, `jkgm_preview`, `jkgm_fallback` |
 | Prepare an exchange | `handoff`, `zone`, `zone_bake` |
 | Read local updater state | `update_status` |
@@ -53,6 +54,10 @@ Use the portable CLI as the command and `mcp` as its sole argument. An installed
 For a TOML client see [the opt-in example](../mcp-example.toml). Replace the sample path. The example starts disabled. Enable it for sessions where it is useful. The [agent skill](../skills/sith-prism/SKILL.md) also works with the CLI alone.
 
 `prism_view` returns a PNG up to 768 pixels on its longest side. For original dimensions use `preview` with an unused output path. For an indexed PNG use `--channel indices` and one tile. Missing external palettes display index numbers as shades of gray.
+
+`prism_droid_view` returns the selected painted cel as an indexed PNG. Try `{"source":"sample:iris","edits":{"246":253},"cel":1}`. Use the same edit table with `prism_droid_paint`, a new `output` directory and `dry_run: true` to inspect the input and output hashes, changed mask area and merged regions. See [the workshop guide](droidworks.md).
+
+For [library patches](patching.md), inspect `members` in the dry run. Review `original_sha256`, `input_sha256` and, for CND, `cnd_slots` and `layout_changed`. Set `expected_plan` to the dry run's `plan_sha256` on the next call. A changed plan fails before the destination is published. The write result reports readback and the final archive digest, which should equal `planned_sha256`. This guard is available with `patch_library`, `patch_cnd` and archive-mode `rebuild_library`. Supply `archive` to `prism_rebuild_library` to apply an exported project to a verified copy of its source.
 
 ## Verify a replacement
 

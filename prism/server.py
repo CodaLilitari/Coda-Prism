@@ -9,6 +9,7 @@ from mcp.types import ImageContent
 
 from . import __version__
 from .core import png
+from .droid import load_part
 from .operations import COMMANDS, render
 
 
@@ -53,6 +54,27 @@ def create_server():
         return ImageContent(
             type="image",
             mime_type="image/png",
+            data=base64.b64encode(png(im)).decode("ascii"),
+        )
+
+    @server.tool(name="prism_droid_view", structured_output=False)
+    @handle
+    def droid_view(
+        source: str,
+        edits: dict[str, int] | None = None,
+        mask: str | None = None,
+        palette: str | None = None,
+        labels: str | None = None,
+        scene: str | None = None,
+        cel: int = 0,
+        light: int | None = None,
+    ):
+        """Preview a DroidWorks paint plan on one cel as an indexed PNG without writing files."""
+        part = load_part(source, mask, palette, labels, scene)
+        im = part.paint(edits).preview(cel, light)
+        return ImageContent(
+            type="image",
+            mimeType="image/png",
             data=base64.b64encode(png(im)).decode("ascii"),
         )
 

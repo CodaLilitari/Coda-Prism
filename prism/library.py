@@ -260,6 +260,9 @@ def export_library(
 
 def _member(n, level=False):
     container, separator, leaf = n.partition("::")
+    if separator and container.lower().endswith((".gob", ".goo", ".lab")):
+        n = leaf
+        container, separator, leaf = n.partition("::")
     if separator:
         if not archives._name(container).lower().endswith(".cnd"):
             raise ValueError("Expected a CND material")
@@ -274,6 +277,37 @@ def _member(n, level=False):
     if not n.lower().endswith(".mat"):
         raise ValueError("Only MATs may be rebuilt")
     return n if "/" in n else "mat/" + n
+
+
+def _original_member(name, archive):
+    """Retain the level path, even for duplicate basenames on the same disc."""
+    parts = [archives._name(n) for n in name.split("::")]
+    if len(parts) > 1:
+        # A disc workspace can retain a GOB path and a CND path. Strip only
+        # the verified enclosing prefix for the selected copy destination.
+        chosen = str(archive).replace("\\", "/").casefold().split("::")
+        prefix = 0
+        if parts[0].lower().endswith((".gob", ".goo", ".lab")):
+            prefix = 1
+        if chosen[-1].endswith(".cnd") and parts[prefix].lower().endswith(".cnd"):
+            prefix += 1
+        for index, member in enumerate(reversed(parts[:prefix]), 1):
+            if index > len(chosen):
+                raise ValueError("Include the enclosing archive path for this level.")
+            if index == len(chosen):
+                match = Path(member).name.casefold() == Path(chosen[0]).name
+            else:
+                match = member.casefold() == chosen[-index]
+            if not match:
+                raise ValueError(
+                    "Export members from the selected source archive only."
+                )
+        parts = parts[prefix:]
+    if len(parts) > 2 or (len(parts) > 1 and not parts[0].lower().endswith(".cnd")):
+        raise ValueError("Unexpected archive path in the workspace.")
+    if not parts or not parts[-1].lower().endswith(".mat"):
+        raise ValueError("Only MAT workspaces can be applied to an original archive.")
+    return "::".join(parts)
 
 
 def _layout(mat):
@@ -306,10 +340,29 @@ def rebuild_library(
     palette: str | None = None,
     dry_run: bool = False,
     level: str | None = None,
+    archive: str | None = None,
+    relayout: bool = False,
+    expected_plan: str | None = None,
 ) -> dict:
-    """Verify and rebuild selected MATs into a new GOB/GOO or supply the original level for a same-layout .cnd copy."""
+    """Build a GOB/GOO overlay or patch a verified copy of the original archive including nested CND levels. Use level for a same-layout CND copy. With archive, relayout permits changing CND size, mip count or 16-bit format."""
     from .operations import _rebuild_data
+    from .patches import apply_bytes
 
+    if archive is not None:
+        if level is not None or not archive.lower().endswith(
+            (".gob", ".goo", ".lab", ".cnd")
+        ):
+            raise ValueError(
+                "Choose either a source level or one original GOB, GOO, LAB or CND archive."
+            )
+        if Path(output).suffix.lower() != Path(archive).suffix.lower() or "::" in str(
+            output
+        ):
+            raise ValueError(
+                "Choose a loose output with the same extension as the original archive."
+            )
+    elif relayout or expected_plan is not None:
+        raise ValueError("Relayout or expected_plan needs an original archive.")
     folder = Path(source)
     index = folder / "library.json"
     if not _plain(index) or not index.is_file() or index.stat().st_size > 16 * 1024**2:
@@ -333,8 +386,12 @@ def rebuild_library(
         raise ValueError("Choose a CND source level and a new .cnd output")
     total = exact = 0
     for i, row in enumerate(doc["entries"]):
-        name = _member(row["name"], bool(level))
-        if level:
+        name = (
+            _original_member(row["name"], archive)
+            if archive
+            else _member(row["name"], bool(level))
+        )
+        if level or archive:
             bases[name] = row["sha256"]
         if name.casefold() in seen:
             raise ValueError(f"Conflicting paths for {name}")
@@ -376,18 +433,38 @@ def rebuild_library(
         "written": False,
         "verified": 0,
     }
-    if level:
+    if level or archive:
         # Require the exact reviewed material, even for a sparse rebuild. Other
         # level sections may have changed independently in the editor.
-        with archives.open_archive(level) as src:
+        with archives.open_archive(level or archive) as src:
+            if src.dark_forces:
+                raise ValueError("Dark Forces GOBs are read-only.")
             for name, expected in bases.items():
                 original = src.read(name)
                 if digest(original) != expected:
-                    raise ValueError(f"{name} differs from the reviewed level material")
-                if name in values and _layout(codec.read_mat(original)) != _layout(
-                    codec.read_mat(values[name])
+                    raise ValueError(
+                        f"{name} differs from the reviewed source material"
+                    )
+                if (
+                    level
+                    and name in values
+                    and _layout(codec.read_mat(original))
+                    != _layout(codec.read_mat(values[name]))
                 ):
                     raise ValueError(f"{name} changes the CND material layout")
+    if archive and values:
+        return result | apply_bytes(
+            archive,
+            output,
+            values,
+            profile,
+            relayout,
+            dry_run,
+            expected=bases,
+            expected_plan=expected_plan,
+        )
+    if expected_plan is not None:
+        raise ValueError("Patch plan changed. No edits are selected.")
     if not values or dry_run:
         return result
     path = Path(output)

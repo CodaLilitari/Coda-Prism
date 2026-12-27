@@ -4,12 +4,15 @@ Use `path::member` anywhere Prism takes a material or palette. Letters in member
 
 | Library | Read | Write |
 | --- | --- | --- |
-| Sith GOB and GOO v20 | Directory at the stored offset, including front and end directories | New archive with a front directory. CLI `pack` validates and reads back every MAT and CMP. |
-| Jones3D CND v3 | Loose level or level embedded in a GOB. Material pixels, every cel and every mip | New CND with same-layout pixel replacements. Other sections retain their original bytes. |
-| Original Grim Fandango LABN | Plain name table, original MAT and CMP members | Read only |
+| ISO 9660 | Supported resource files and nested libraries on a 2048-byte data image | Read only. Save a selected library to a new loose file. |
+| Sith GOB and GOO v20 | Directory at the stored offset, including front and end directories | New archive with a front directory. CLI `pack` validates and reads back every MAT and CMP. `patch-library` preserves the original directory layout. |
+| Jones3D CND v3 | Loose level or level embedded in a GOB. Material pixels, every cel and every mip | Pixel edits by default. Optional relayout of existing slots in a new CND or enclosing GOB. |
+| Original Grim Fandango LABN | Plain name table, original MAT and CMP members | Patch existing members in a new LAB copy |
 | Dark Forces GOB | BM images and animations, PAL and paired CMP | Read only. Import art into a new Sith MAT. |
 
 A Jones NDY is a text document. Use `references` for its dependencies. The DroidWorks CD archive includes two duplicated images. The GOB reader groups identical aliases after comparing their bytes and rejects conflicting duplicates.
+
+See [disc images and copy-only patching](patching.md) for ISO paths, direct archive edits, workspace rebuilds and CND relayout. See [DroidWorks paint](droidworks.md) for part discovery across several libraries.
 
 ## Browse and extract
 
@@ -50,7 +53,7 @@ prism patch-cnd 'CD1.gob::ndy/level.cnd' work/patched.cnd '{"wall.mat":"work/wal
 prism audit work/patched.cnd --profile indy
 ```
 
-CND stores a table of material descriptions and a combined pixel buffer after its sound bank. Extraction creates a standalone MAT v50 with one texture per cel and preserves the packed pixel bytes and 14-word color descriptor. The enclosing MAT header is synthesized. Its hash describes that export. A CND replacement matches the existing dimensions, color descriptor, sequential cels and mip count. Only the packed pixels are stored back into the copied CND. No resources are inserted or removed. Materials without stored pixels are skipped. The reader checks material bounds and exact pixel accounting, without validating the unrelated world sections.
+CND stores a table of material descriptions and a combined pixel buffer after its sound bank. Extraction creates a standalone MAT v50 with one texture per cel and preserves the packed pixel bytes and 14-word color descriptor. The enclosing MAT header is synthesized. Its hash describes that export. By default a CND replacement matches the existing dimensions, color descriptor, sequential cels and mip count. Only the packed pixels are stored back into the copied CND. With `--relayout` the new descriptor and buffer sizes are written as needed. No resources are inserted or removed. Materials without stored pixels are skipped. The reader checks material bounds and exact pixel accounting, without validating the unrelated world sections.
 
 ## Repair missing mip tails
 
