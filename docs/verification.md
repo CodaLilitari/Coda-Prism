@@ -18,6 +18,12 @@ MotS contains one zero-length placeholder rejected by the reader. Its separate, 
 
 Three whole-library passes exported all 1,983 JK materials as native PNG workspaces, Mat16S projects and MTM projects, retaining Prism companions. After each rebuild, all 1,983 names and payloads matched the inputs. The three material-only GOBs had the same SHA-256, `fedf82a5874c70d33e6e6a0fe1c8de81d25b7e1fef0581cdd288d59bc66686a0`. This is a Prism round trip. A vintage editor can discard fields a script does not express.
 
+### Numbered bitmaps and CMP edits
+
+Two additional JKPaint-style exports of the same JK library produced **4,051 bitmaps apiece** in 8-bit and 24-bit mode. With the companion data present, all 1,983 input MATs in each pass survived an unchanged rebuild byte for byte. The numbered format includes per-cel records and color swatches, so its file count differs from the physical plane count. This verifies Prism's two ends of the workflow.
+
+All 21 JK and 11 MotS native v30 CMPs produced the same SHA-256 in an unchanged edit plan. Replacing index 175 with its RGB complement changed exactly those three bytes in each output. All tables remained intact, including the 27 palettes with blend data. For `01wblkhd.mat` under `01narsh.cmp`, the [average fill](colormaps.md) plan changed the first cel's fill from 57 to 90. The texture data did not change.
+
 ## Other material families
 
 - **Infernal Machine**. The [1999 demo](https://archive.org/details/IndianaJonesandtheInfernalMachine_1020) supplied 19 standalone MATs and 728 CND materials. Counts were 542 RGB565, 181 low-alpha RGBA4444 and 24 literal low-alpha RGBA5551. These alpha descriptors use mode 2 with a clear texture flag. See [Jones3D's writer](https://github.com/smlu/OpenJones3D/blob/a675b395a5d5cff238332d091368483b849e8b5b/Libs/rdroid/Engine/rdMaterial.c). Replacing all 424 materials in `ndy/jones3dstatic.cnd` and all 304 in `ndy/demo.cnd` with their unchanged exports preserved both entire files. A controlled single-pixel edit changed exactly two bytes in each separate copy.
@@ -47,4 +53,4 @@ The input GOB was `c92de979b8fe4d4ff2c64a79eba65139b4730dd0c59da73834b3d0d1d1455
 
 ## What was run
 
-For editor-level checks, see [RED and Blender-Sith](interop.md). For actual rendered images, [the controlled engine study](runtime.md) covers a specific OpenJKDF2-MotS-Fixes build, stock controls, new indexed and packed files, a 5551 layout comparison and JKGM selection. The [Zone study](zone.md) checks JavaScript import and packing behavior. Original retail executables, every GPU backend, browser gameplay and a live multiplayer transfer remain outside these results.
+For editor-level checks, see [RED and Blender-Sith](interop.md). For actual rendered images, [the controlled engine study](runtime.md) covers retail JK and MotS executables under Wine, complementary alpha masks, a specific OpenJKDF2-MotS-Fixes build, stock controls, new indexed and packed files, a 5551 layout comparison and JKGM selection. The [Zone study](zone.md) checks JavaScript import and packing behavior. Native period hardware, DroidWorks, Infernal Machine and Grim Fandango gameplay, browser gameplay and a live multiplayer transfer remain outside these results.

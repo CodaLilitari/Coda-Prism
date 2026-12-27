@@ -128,6 +128,7 @@ class Options:
     transparent: bool | None = None
     embedded: bool = False
     diffusion: bool = False
+    black: bool = False
 
 
 def profile(name):
@@ -313,11 +314,11 @@ def check(mat, name="jk"):
         if name in ("openjk", "fork", "jkzone", "jk", "mots"):
             if mat.format == "rgba1555" and not t.transparent:
                 errors.append(
-                    f"Texture {i} lacks the ARGB1555 flag. Use normalize-alpha for OpenJKDF2."
+                    f"Texture {i} lacks the ARGB1555 flag. Use normalize-alpha for JK-style cutouts."
                 )
             if mat.format == "rgb565" and t.transparent:
                 warnings.append(
-                    f"Texture {i} is keyed RGB565. OpenJKDF2 may read this as ARGB1555. Convert to rgba1555 for cutouts."
+                    f"Texture {i} is keyed RGB565. On tested JK, MotS and OpenJK paths the red high bit can determine visibility. Use rgba1555 for cutouts."
                 )
             if t.extra_flags & 2:
                 warnings.append(
@@ -385,9 +386,12 @@ def prepare(frames, opt):
         if pixels > 64 * 1024**2:
             raise ValueError("Process fewer than 64 megapixels at a time.")
         im = im.convert("RGBA")
-        if opt.magenta:
+        if opt.magenta or opt.black:
             a = np.array(im)
-            a[np.all(a[:, :, :3] == (255, 0, 255), axis=-1), 3] = 0
+            if opt.magenta:
+                a[np.all(a[:, :, :3] == (255, 0, 255), axis=-1), 3] = 0
+            if opt.black:
+                a[np.all(a[:, :, :3] == 0, axis=-1), 3] = 0
             im = Image.fromarray(a)
         if size != im.size:
             if opt.resize == "pad":
@@ -405,7 +409,7 @@ def encode(frames, opt, palette=None):
     requested = opt.format
     if requested == "argb1555" or (
         requested in ("rgb5551", "rgba5551")
-        and opt.profile in ("openjk", "fork", "jkzone")
+        and opt.profile in ("jk", "mots", "openjk", "fork", "jkzone")
     ):
         opt = replace(opt, format="rgba1555")
     images = prepare(frames, opt)
@@ -425,7 +429,7 @@ def encode(frames, opt, palette=None):
     if opt.format == "indexed" and not palette:
         raise ValueError("Select a destination palette to encode indexed color.")
     kwargs = asdict(opt)
-    for k in ("format", "profile", "magenta", "resize", "mips"):
+    for k in ("format", "profile", "magenta", "black", "resize", "mips"):
         kwargs.pop(k)
     mat = codec.build_mat(
         images,

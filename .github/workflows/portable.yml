@@ -7,6 +7,11 @@ on:
         type: choice
         options: [all, windows-x64, windows-arm64, linux-x64, linux-arm64, macos-x64, macos-arm64]
         default: all
+      apple_runner:
+        description: Standard Apple silicon runner image
+        type: choice
+        options: [macos-26, macos-15]
+        default: macos-26
 
 permissions:
   contents: read
@@ -18,7 +23,7 @@ jobs:
       fail-fast: false
       matrix:
         target: ${{ inputs.platform == 'all' && fromJSON('["windows-x64","windows-arm64","linux-x64","linux-arm64","macos-x64","macos-arm64"]') || fromJSON(format('["{0}"]', inputs.platform)) }}
-    runs-on: ${{ fromJSON('{"windows-x64":"windows-2025","windows-arm64":"windows-11-arm","linux-x64":"ubuntu-24.04","linux-arm64":"ubuntu-24.04-arm","macos-x64":"macos-15-intel","macos-arm64":"macos-15"}')[matrix.target] }}
+    runs-on: ${{ matrix.target == 'macos-arm64' && inputs.apple_runner || fromJSON('{"windows-x64":"windows-2025","windows-arm64":"windows-11-arm","linux-x64":"ubuntu-24.04","linux-arm64":"ubuntu-24.04-arm","macos-x64":"macos-15-intel"}')[matrix.target] }}
     timeout-minutes: 35
     env:
       PYTHONUTF8: "1"

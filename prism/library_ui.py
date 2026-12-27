@@ -207,6 +207,8 @@ class LibraryDesk(Workbench):
                 ("PNG workspace", "png"),
                 ("Mat16 project", "mat16s"),
                 ("MatMaster project", "mtm"),
+                ("JKPaint BMP 8", "jkpaint8"),
+                ("JKPaint BMP 24", "jkpaint24"),
             ]
         )
         self.save = button("Export…", self.export, "primary")

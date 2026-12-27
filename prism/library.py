@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
-from . import archives, codec, recipes
+from . import archives, bitmap_set, codec, recipes
 from .core import (
     ARCHIVES,
     check,
@@ -203,11 +203,11 @@ def export_library(
     recursive: bool = True,
     members: list[str] | None = None,
 ) -> dict:
-    """Write one organized workspace per selected MAT or BM. Choose png, mat16s or mtm. Preserves original MATs by default."""
+    """Write one organized workspace per selected MAT or BM. Choose png, jkpaint8, jkpaint24, mat16s or mtm. Preserves original MATs by default."""
     from .operations import _workspace
 
-    if style not in ("png", "mat16s", "mtm"):
-        raise ValueError("Use png, mat16s or mtm")
+    if style not in ("png", "mat16s", "mtm", *bitmap_set.STYLES):
+        raise ValueError("Use png, jkpaint8, jkpaint24, mat16s or mtm")
     pal = palette_for(palette)
     entries = []
     total = 0
@@ -230,11 +230,15 @@ def export_library(
                 raise ValueError("Select at most 512 MiB of material data")
             leaf = f"{len(entries):05}-{recipes.stem(n)}"
             dest = root / leaf
-            dest.mkdir()
+            if style not in bitmap_set.STYLES:
+                dest.mkdir()
             row = {"name": n, "folder": leaf, "sha256": digest(data)}
             try:
                 if style == "png":
                     _workspace(data, dest, pal)
+                elif style in bitmap_set.STYLES:
+                    info = bitmap_set.export(data, n, str(dest), pal, style, None)
+                    row.update(warnings=info["warnings"])
                 else:
                     info = recipes._export(data, n, dest, pal, style, True)
                     row.update(script=info["script"], warnings=info["warnings"])
@@ -314,7 +318,7 @@ def rebuild_library(
     style = doc["style"]
     if (
         doc.get("schema") != 1
-        or style not in ("png", "mat16s", "mtm")
+        or style not in ("png", "mat16s", "mtm", *bitmap_set.STYLES)
         or not isinstance(doc["entries"], list)
         or not 1 <= len(doc["entries"]) <= 10000
     ):
@@ -345,7 +349,7 @@ def rebuild_library(
             or any(not _plain(x) for x in child.iterdir())
         ):
             raise ValueError("Each material needs an ordinary local directory")
-        if style == "png":
+        if style in ("png", *bitmap_set.STYLES):
             data, _ = _rebuild_data(child)
         else:
             script = base + "." + style

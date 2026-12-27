@@ -21,8 +21,8 @@ Windows binaries are unsigned. The Mac app has an ad hoc signature and has not b
 ## First session
 
 1. Press **Space** to play Iris relay. Try **Wipe** and **Difference**. Inspect a smaller mip and press **T** to check seams. Scroll to zoom, drag to pan, and press **F** to fit. The output view decodes the actual serialized MAT. Difference amplifies the absolute error eightfold.
-2. Drop an image, MAT, folder or archive into the studio. For indexed art choose the level CMP. Gray without a palette shows raw index numbers. A suggested scene CMP is an estimate. Choose a palette manually to pin it. **Lock source colors** holds the current colors while you choose a destination. For light-table-aware transfers use **Tools → Colormaps**.
-3. Pick a target and save a new MAT. Opening a MAT preserves its bytes until an edit. A fresh encode can rebuild every mip. **Tools → Export or replace a stored mip** changes a single physical level and shows every cel bound to it. **Library** searches assets and exports editable sets.
+2. Drop an image, MAT, folder or archive into the studio. For indexed art choose the level CMP. Gray without a palette shows raw index numbers. A suggested scene CMP is an estimate. Choose a palette manually to pin it. **Lock source colors** holds the current colors while you choose a destination. Use **Tools → Colormaps** to edit RGB entries and individual light cells, build a blend table or remap a material to another scene.
+3. Pick a target and save a new MAT. Opening a MAT preserves its bytes until an edit. A fresh encode can rebuild every mip. **Tools → Arrange native cels** repeats or reorders cels and keeps stored pixels intact. **Export or replace a stored mip** changes one physical level or appends a smaller one. Detach a cel to edit it independently. **Library** searches assets and exports editable sets, including numbered JKPaint bitmaps.
 4. Use **JKGM** for high-resolution replacements. Check **Coverage** against several loaders. For ordinary Zone mods, **Inspect + bake** stages a GOB or GOO and reports any channels lost in conversion.
 5. From RED, use **Prism…** in the Material Picker or Model Studio's UV inspector when available. From Prism choose **Tools → Stage for RED + Blender-Sith** to send a reviewed copy back. See [editor exchange](docs/interop.md).
 
@@ -42,7 +42,7 @@ These are authoring presets. Inspectors can read files outside them. A passing p
 | `grim` | Related Grim Fandango MAT and CMP in original LAB files | 1024 | 1 |
 | `custom` | Explicit layouts for tools and custom readers | 8192 | 14 |
 
-Use indexed output and the right CMP for the original software renderer. For accelerated rendering start with RGB565 or use ARGB1555 for cutouts. Use one level for skies. In the OpenJK profiles `rgb5551` and `rgba5551` select the high-bit ARGB1555 layout used by the tested GL path. Literal low-bit RGBA5551 is available under `indy` and `custom`. Check UV scale before changing dimensions.
+Use indexed output and the right CMP for the original software renderer. For accelerated rendering start with RGB565 or use ARGB1555 for cutouts. Use one level for skies. In `jk`, `mots`, `openjk`, `fork` and `jkzone`, `rgb5551` and `rgba5551` select ARGB1555 with alpha in bit 15. Try **JK wipe** on old cutouts. **Visibility** highlights pixels that could disappear in orange and unexpected opaque pixels in cyan. See the [retail and OpenJKDF2 experiments](docs/runtime.md). Literal low-bit RGBA5551 is available under `indy` and `custom`. Check UV scale before changing dimensions.
 
 ## Work headlessly
 

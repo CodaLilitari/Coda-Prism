@@ -343,3 +343,175 @@ def test_mask_and_reviewed_repairs(studio, tmp_path):
         assert codec.read_mat(high).format == "rgba1555"
     finally:
         r.close()
+
+
+def test_desktop_color_authoring(studio, tmp_path, monkeypatch):
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QInputDialog
+
+    from prism.color_ui import ColorDesk
+
+    source = tmp_path / "blue.cmp"
+    op = ops.edit_palette(str(source), edits={"101": "89c8ee"}, blend_percent=35)
+    studio.load_palette(str(source))
+    original = studio.pal
+    tool = hidden(ColorDesk(studio))
+    try:
+        QTest.mouseClick(
+            tool.master, Qt.MouseButton.LeftButton, pos=tool.master.cell(100).center()
+        )
+        QTest.keyClick(tool.master, Qt.Key.Key_Right)
+        assert tool.index.value() == 101 and tool.hex.text() == "#89C8EE"
+        tool.hex.setText("5555FF")
+        assert tool.apply_hex()
+        tool.level.setValue(12)
+        tool.target.setValue(2)
+        tool.set_cell()
+        assert tool.current.lights[12 * 256 + 101] == 2
+        tool.clear_cell()
+        assert tool.current.lights == original.lights
+        tool.relight.setChecked(True)
+        tool.locked.setChecked(True)
+        assert tool.current.lights[101::256] == bytes([101]) * 64
+        path = tmp_path / "copy.cmp"
+        tool.write(str(path))
+        wait(lambda: not tool.busy)
+        edited = codec.read_cmp(path)
+        assert tool.last["changed_indices"] == [101]
+        assert edited.colors[101] == (85, 85, 255)
+        assert edited.blend == original.blend
+        assert (
+            studio.pal is original and studio.palettes.findData(str(path.resolve())) > 0
+        )
+        assert digest(source.read_bytes()) == op["sha256"]
+        tool.new()
+        assert tool.current.colors[101] == (0, 0, 0)
+        assert tool.relight.isChecked() and not tool.relight.isEnabled()
+        from PySide6.QtGui import QColor
+        from PySide6.QtWidgets import QColorDialog
+
+        monkeypatch.setattr(QColorDialog, "getColor", lambda *args: QColor("#EF825C"))
+        tool.fill()
+        assert tool.current.colors == ((239, 130, 92),) * 256
+        tool.hex.setText("#ABCDEF")
+        tool.hex.editingFinished.emit()
+        assert tool.colors[0] == (171, 205, 239)
+        tool.reset()
+        assert set(tool.colors) == {(0, 0, 0)}
+    finally:
+        tool.close()
+    studio.black.setChecked(True)
+    assert studio.options().black
+    studio.black.setChecked(False)
+    wait(lambda: studio.output is not None)
+    out = tmp_path / "bitmap"
+    notices = []
+    monkeypatch.setattr(studio, "destination", lambda *args: str(out))
+    monkeypatch.setattr(QInputDialog, "getItem", lambda *args: (args[3][3], True))
+    monkeypatch.setattr(studio, "show_report", lambda t, r: notices.append(r))
+    monkeypatch.setattr(studio, "fail", lambda msg: pytest.fail(str(msg)))
+    studio.stage("jkpaint")
+    assert notices[-1]["levels"] == 4 and len(list(out.glob("*.bmp"))) == 4
+
+
+def test_sequence_editor_and_independent_mip(studio, tmp_path):
+    from PySide6.QtTest import QTest
+
+    from prism.mip_ui import MipDesk
+    from prism.sequence_ui import SequenceDesk
+
+    path = tmp_path / "repeat.mat"
+    d = hidden(SequenceDesk(studio))
+    try:
+        d.duplicate()
+        d.levels.setValue(2)
+        assert d.save_button.isEnabled() and d.last["bindings"] == [0, 0]
+        d.source.selectAll()
+        QTest.keyClicks(d.source, "0 8")
+        assert not d.save_button.isEnabled()
+        d.apply()
+        assert not d.save_button.isEnabled()
+        d.source.setText("0,0")
+        d.apply()
+        d.write(str(path))
+        wait(lambda: not d.busy)
+        assert d.last["sha256"] == digest(path.read_bytes())
+    finally:
+        d.close()
+    mat = codec.read_mat(path)
+    assert len(mat.textures[0].levels) == 2
+    studio.load(str(path), path.name, [mat.image(i) for i in range(2)], mat)
+    studio.frames.setCurrentRow(1)
+    edit = hidden(MipDesk(studio))
+    try:
+        edit.append.setChecked(True)
+        edit.detach.setChecked(True)
+        assert edit.detach.isEnabled() and not edit.mip.isEnabled()
+        assert edit.before.size == (4, 4) and not edit.export_button.isEnabled()
+        image = tmp_path / "tiny.png"
+        Image.new("RGB", (4, 4), "lime").save(image)
+        edit.image.setText(str(image))
+        edit.preview()
+        wait(lambda: not edit.busy)
+        assert edit.last["affected_cels"] == [1], edit.info.text()
+        assert edit.last["detached"] and edit.last["appended"]
+        copy = tmp_path / "unique.mat"
+        edit.save_to(str(copy))
+        updated = codec.read_mat(copy)
+        assert [len(t.levels) for t in updated.textures] == [2, 3]
+        assert updated.textures[0] == mat.textures[0]
+        assert updated.image(1, 2).getpixel((0, 0)) == (0, 255, 0, 255)
+    finally:
+        edit.close()
+
+
+def test_16bit_preview_and_proof(studio, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog
+
+    src = Image.new("RGBA", (8, 8), (24, 255, 230, 255))
+    src.putpixel((0, 0), (255, 0, 0, 0))
+    mat = codec.build_mat([src], "rgba5551")
+    studio.load(None, "low.mat", [mat.image()], mat)
+    studio.mode.setCurrentText("JK wipe")
+    assert studio.canvas.mode == "Wipe" and studio.delta.text() == "−63  /  +1 px"
+    studio.mode.setCurrentText("Visibility")
+    assert not studio.channel.isEnabled()
+    path = tmp_path / "proof.png"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: (str(path), ""))
+    studio.save_png()
+    with Image.open(path) as image:
+        assert image.getpixel((1, 1))[:3] == (255, 128, 72)
+        assert image.getpixel((0, 0))[:3] == (87, 224, 238)
+    studio.mode.setCurrentText("JK upload")
+    assert studio.channel.isEnabled()
+    studio.channel.setCurrentText("Alpha")
+    path = tmp_path / "alpha.png"
+    studio.save_png()
+    with Image.open(path) as image:
+        assert image.getpixel((1, 1)) == 0 and image.getpixel((0, 0)) == 255
+
+
+def test_explicit_replacement_backups(studio, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog
+
+    from prism.browser_ui import desktop_save
+
+    dest = tmp_path / "saved.mat"
+    old = (tmp_path / "skin.mat").read_bytes()
+    changed = codec.solid_mat([12]).to_bytes()
+    assert not studio.preferences.backup.isChecked()
+    assert desktop_save(dest, changed, False) is None
+    studio.preferences.backup.setChecked(True)
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args: (str(dest), ""))
+    studio.save_mat()
+    backup = next(tmp_path.glob("saved.mat.*.bak"))
+    assert backup.read_bytes() == changed and dest.read_bytes() == old
+    assert backup.name in studio.status.text()
+    assert desktop_save(dest, old, True) is None
+    dest.write_bytes(changed)
+    assert desktop_save(dest, old, True) == backup
+    dest.write_bytes(changed)
+    backup.write_bytes(b"keep this")
+    with pytest.raises(ValueError, match="backup path"):
+        desktop_save(dest, old, True)
+    assert dest.read_bytes() == changed and backup.read_bytes() == b"keep this"

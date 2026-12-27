@@ -6,7 +6,7 @@ Download the [stable release](https://github.com/CodaLilitari/Coda-Prism/release
 | --- | --- | --- |
 | Windows | x64 on Windows Server 2025 runner, ARM64 on Windows 11 | Extract the ZIP and run `Coda Prism.exe` or `.\prism.exe profiles` |
 | Linux | Ubuntu 24.04 x64 and ARM64 | Use `tar -xzf` to preserve executable bits and links. From `CodaPrism` run `"./Coda Prism"` or `./prism profiles` |
-| macOS | Intel and Apple silicon, macOS 14+ bundle target, built on macOS 15 | Preserve links during extraction. Open `Coda Prism.app` or run `./prism profiles` |
+| macOS | Intel and Apple silicon, macOS 14+ bundle target | Preserve links during extraction. Open `Coda Prism.app` or run `./prism profiles` |
 
 Windows executables have no Authenticode signature. The Mac bundle uses an ad hoc signature and has no Apple notarization. System policy may block opening downloaded apps. Use [the source build](build.md) if a packaged build is unsuitable. Native runners test the packaged GUI in a controlled environment. Display servers, older operating systems and individual graphics drivers can differ.
 

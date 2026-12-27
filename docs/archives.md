@@ -13,6 +13,8 @@ A Jones NDY is a text document. Use `references` for its dependencies. The Droid
 
 ## Browse and extract
 
+In the studio, **Tools → Browsing → Back up replaced MATs and images** is optional. When Save MAT or Export image would change an existing file, it keeps the previous bytes next to it, for example `wall.mat.0123456789ab.bak`. The middle part is the first twelve hex digits of the old SHA-256. An identical backup is reused. A different file at that name blocks the save. To restore, copy the desired backup under a new MAT or image name. The CLI, MCP and library editors still require unused destinations.
+
 In PowerShell 7.3 or later, run these commands from the folder containing your own archives. Choose names from the browse results.
 
 ```powershell
@@ -119,3 +121,16 @@ Preserve the adjacent BMPs, `.original` and `.json` companions. They retain head
 Browse `TEXTURES.GOB` for BM names, then use `prism bm-import 'TEXTURES.GOB::NAME.BM' new.mat --dry-run` with a real member name. Inspect the profile report before writing. The reader decodes raw, RLE and RLE0 columns, switches and animated frames. Indices are carried across unchanged. Use the source PAL to preview and a deliberate remap for the destination scene. BM playback speed is external to MAT.
 
 A Dark Forces CMP contains 32 shade rows. Prism looks for the same-stem PAL beside the CMP or in an adjacent `DARK.GOB`. Preview duplicates each shade row for the 64-position control. The final 128 bytes are outside that simulation. See the [BM specification](https://darkforces.reviews/database/specs/bm-files/) and [The Force Engine reader](https://github.com/TheForceEngine/TheForceEngine/blob/master/TheForceEngine/TFE_Asset/textureAsset.cpp).
+
+## Exchange numbered JKPaint bitmaps
+
+Choose **Tools → Libraries and projects → Export JKPaint bitmaps…** and select the current cel or every cel, in 8-bit or 24-bit color. The CLI accepts a zero-based cel. Omit `--cel` to write the full sequence.
+
+~~~powershell
+prism unpack wall.mat edit --palette level.cmp --cel 0 --style jkpaint8
+prism rebuild edit new-wall.mat
+prism export-library level.gob sheets --palette level.cmp --style jkpaint24
+prism rebuild-library sheets patch.gob --changed-only
+~~~
+
+`wall1A.bmp` holds the first cel at full size, `wall1B.bmp` its first smaller mip. Keep the companions beside the edited files and leave dimensions unchanged. Indexed BMPs can retain raw index values. A truecolor export of an indexed material needs the correct CMP, as does a conversion from packed pixels to eight bits. The 24-bit format carries color only. Prism restores original opacity or glow information from the companion data. Use the [native mip editor](codec.md) when changing opacity. Inspect the result for disagreements between copies of a shared texture.

@@ -1,4 +1,8 @@
-# OpenJKDF2 engine check
+# Runtime checks
+
+[Retail JK and MotS controls](#retail-jk-and-mots) · [Complementary cutouts](#complementary-cutouts) · [Reproduction](#reproduce-the-cutouts)
+
+## OpenJKDF2 engine check
 
 The portable Windows CLI built a checker pattern with asymmetric gold markers, replacing one named wall MAT at a time. A local OpenJKDF2-MotS-Fixes process rendered the marked wall and its stock control from the same camera. Both maps displayed the pattern with the expected palette-dependent change in color. The stock controls did not. No game data or captures are bundled.
 
@@ -32,7 +36,7 @@ The engine kit reported source commit `09813a941623ae73ec92409c42131b658932d504`
 | MotS `prism.goo` indexed | `697b3f19b4016ff63cb2fd4c7a4e72df92eab70076fdf9b52b1fc00772d326cc` |
 | JK `long.gob` RGB565 | `ad82edaa43f9ab8a663f67f5b6ce9fe6dc625b4e6a7f1841823339fd3d6df089` |
 
-A visible extended material establishes that this build could load the longer file. It does not show the engine sampling all ten levels. Changing the base resolution affected the apparent scale on the wall. Check UVs when changing MAT dimensions, or use a renderer replacement for a higher-resolution treatment of an existing surface. These observations do not cover the original retail executables, the old indexed software rasterizer, browser rendering or network transfer.
+A visible extended material establishes that this build could load the longer file. It does not show the engine sampling all ten levels. Changing the base resolution affected the apparent scale on the wall. Check UVs when changing MAT dimensions, or use a renderer replacement for a higher-resolution treatment of an existing surface. These particular captures used the classic GL renderer. The retail tests below cover different executables and display modes.
 
 ## Which 5551 layout reaches the screen?
 
@@ -58,3 +62,62 @@ The fixture generator builds `jkgm_positive` and `jkgm_negative` from `mat/01wbl
 - `zone_fallback` rebaked the matching pack. Its GOB matched the direct RGB565 GOB above. The captured PNG matched the directly encoded RGB565 run, SHA-256 `4872aee02129406d0d5b3235feee18d520edf32a1de5ccb935be107f9c27b576`.
 
 These runs establish selection of the base signature on the named fork build. They do not establish independent shader output for each PBR channel. Reproduce the inputs with [the fixture generator](https://github.com/CodaLilitari/Coda-Prism/blob/main/tools/engine_fixture.py), using your own game archives.
+
+## Retail JK and MotS
+
+**Use indexed textures for the software renderer. Use RGB565 for opaque surfaces and flagged ARGB1555 for accelerated cutouts.** A transparency flag on a 565 file can make otherwise visible art disappear. The two experiments here separate visible color from actual cutout behavior.
+
+These runs used original executables in isolated 32-bit Wine environments under Xvfb, with a 1280 × 960 display. The accelerated runs used the in-game 3D acceleration setting at 16 bits with software graphics translation. Neither experiment used an OpenJKDF2 binary. They sample particular display modes and surfaces. They do not establish results on period GPUs or a multiplayer connection.
+
+| Game | Executable SHA-256 | Control map | Replaced opaque surfaces |
+| --- | --- | --- | ---: |
+| Jedi Knight | `4509cd690634ba20e132bd16e713f91e144b17e2beaaad5e678f1ddb189b51d9` | `JK1MP.GOB::jkl/m2.jkl` | 887 |
+| Mysteries of the Sith | `23cd064217f904d36d896f52d3cdd17635bb85441a12e0415c0637504191d974` | `JKM_MP.GOO::jkl/mdm02_freezer.jkl` | 1,388 |
+
+In each game, the original starting view was compared with two private copies of the same map. Each copy used one test MAT on textured surfaces without adjoins. One showed the gold and magenta checker from the OpenJKDF2 experiment. The other showed a red arrow with a cyan center. Each was 128 × 128 with four stored levels. Both markers were visible in both games. Indexed versions were quantized against `01narsh.cmp`, with the level's own palette used in play.
+
+These are mean absolute differences over RGB channels, on a 0–255 scale, for the rectangle from (140,110) up to but excluding (1140,850). The final row compares matching markers, so small values there mean agreement with the opaque control.
+
+| Test and reference | JK checker | JK arrow | MotS checker | MotS arrow |
+| --- | ---: | ---: | ---: | ---: |
+| Indexed software vs stock | 60.0024 | 47.2742 | 108.5462 | 74.8246 |
+| Accelerated RGB565 vs stock | 45.4932 | 38.3820 | 48.2841 | 43.1216 |
+| Accelerated ARGB1555, all opaque vs RGB565 | 0.3486 | 0.3438 | 0.2020 | 0.4008 |
+
+## Complementary cutouts
+
+A second experiment put cyan panels across open doorways in the initial view. The selected surfaces were 747 and 756–759 in JK sector 61, and 1933, 1942 and 1948 in MotS sector 222. An unmodified doorway and a fully opaque panel established the two endpoints.
+
+Each test image was 128 × 128 with one mip. The two flagged ARGB1555 files have **identical first 140 bytes**. Every subsequent little-endian word differs by exactly `0x8000`, alternating `0x8ffc` with `0x0ffc` in 32-pixel squares. The visible squares should trade places. A separate indexed pair swaps zero and index 20, with its own opaque control. Two deliberately unsuitable encodings use the same cyan source and mask.
+
+For each opaque control, count pixels differing from the empty scene by more than 40 in at least one RGB channel. A reversal means one checker capture matched the empty control and the complementary capture matched the solid control, or vice versa. A match requires a difference of at most 5 in every channel. No edge pixels are discarded after this selection.
+
+| Accelerated result | JK | MotS |
+| --- | ---: | ---: |
+| High-bit panel, reversed | 13,319 / 13,895 | 246,242 / 260,994 |
+| Indexed panel, reversed | 13,197 / 13,779 | 246,353 / 261,010 |
+| Keyed RGB565 `0x0000 / 0x1ffc`, matched empty | 13,886 / 13,895 | 260,994 / 260,994 |
+| Low-bit RGBA5551 `0x1ff8 / 0x1ff9`, matched empty | 13,846 / 13,895 | 260,989 / 260,994 |
+
+The negative controls both leave bit 15 clear. The [JK upload preview](codec.md#inspect-a-jk-upload) predicts 8,192 lost texels out of 16,384 in each. After `normalize-alpha` the mask and every visible word matched the positive control in both games. The low-bit repair also matched the entire file. The keyed repair zeroes hidden RGB and thus has different bytes. These last comparisons are on disk. Counts in the table are from the original, unrepaired game captures.
+
+## Reproduce the cutouts
+
+The [study script](../tools/cutout_fixture.py) checks the stock map hash and generates a local episode plus a mod directory. Use your own game archives. Write outside any installed game, repository or shared directory. The generated levels contain original game data and should stay private.
+
+~~~powershell
+python tools/cutout_fixture.py build jk JK1MP.GOB Res2.gob new-jk
+python tools/cutout_fixture.py build mots JKM_MP.GOO JKMRES.GOO new-mots
+python tools/cutout_fixture.py compare private-captures
+~~~
+
+In an isolated test install put the generated episode in `episode` and the `retailprobe` folder next to the executable. Launch with `-windowgui -devmode -debug log -verbose 2 -path retailprobe` and select the levels through **Single Player → Debug**. Start each from the same unmoved view with the same display settings. Save lossless 1280 × 960 client-area PNGs named `pcbase`, `full`, `slit`, `other`, `ikey`, `ialt`, `isolid`, `bkey` and `blow` in one folder per game. Run `compare` on that folder. Each `tests` pair counts matches against the empty and full cyan controls respectively. The `indexed` pair gives the indexed sample size followed by its reversal count.
+
+The generator was rerun independently against both archives. All nine loose level files, eight MATs and the episode in each case matched the files used for capture byte for byte. Running `compare` reproduced both saved reports. Reference SHA-256 values follow.
+
+| Fixture | SHA-256 |
+| --- | --- |
+| `slit.mat` | `eeffc1b14fa08d3e1d19fdda78f4ba785bb4554cdadda783f373a2b3fe8ef5f7` |
+| `other.mat` | `5a1812157e6abb3447a6328b964aa5eb1f66234c7a957e1cefa178fddcdd3638` |
+| JK test episode | `a35e16ca682077e223b1842481467875150d835db89a8359cefd1e6fc2cc216c` |
+| MotS test episode | `eee5221fbac7c99bd603dc17cf7b240a337b028bc68f5e0f5f29e43dc140266d` |

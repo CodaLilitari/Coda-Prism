@@ -63,3 +63,21 @@ Choose 1–32 complete target CMPs. For each source index Prism compares 64 RGB 
 The result is one indexed MAT, `report.json` and `comparison.png`. The chosen cel controls the comparison image. All stored mips and fills are processed, and a shared texture counts once. Inspect the before and after values for each scene. A more consistent worst case can sacrifice the exact match in one scene.
 
 For `Res2.gob::mat/01wblkhd.mat` with `01narsh` as reference, the seven targets were `01narsh`, `03house`, `04farm`, `06baron`, `10cargo`, `15maw` and `dflt`. An independent calculation over the raw CMP tables confirmed the worst single-index ramp error fell from **117.9065** to **4.2162** on a 0–255 scale. The fit changed 101 of 21,760 visible texels over all levels. The output MAT SHA-256 was `15e84f5b82df1c4c9f5b892ac1763919a903603911f1861de3d61fe0edab275b`. This is one texture. A color-cast set on the same source changed the worst error from 39.1463 to 33.8984. Deliberate scene tints deserve a visual check.
+
+## Create or edit a palette by hand
+
+![The colormap editor displaying a procedural palette, a light ramp and a blend setting](colormap.png)
+
+Open **Tools → Colormaps → Create or edit CMP…**. Use **Fill…** to assign one starting color to all 256 swatches. Select a swatch with the mouse or arrow keys. Type a six-digit RGB value, press Enter, or double-click the swatch to open a color picker. Choose a light level and a target index to change a single light cell. Check the ramp before saving a new CMP. It joins the studio's palette list. The active material keeps its original selection.
+
+~~~powershell
+prism edit-palette trial.cmp --source level.cmp --edits '{"42":"#56CAB3"}' --light-edits '{"12,42":18}' --dry-run
+prism edit-palette shift.cmp --source level.cmp --edits '{"42":"#56CAB3"}' --light-edits '{"12,42":18}'
+prism edit-palette rebuilt.cmp --source level.cmp --import-colors swatches.act --relight --fullbright 1 5 --blend-percent 50
+prism edit-palette night.cmp --background 090817 --edits '{"1":"EBC5FF","2":"56CAB3"}'
+prism average-fill wall.mat level.cmp distant.mat --dry-run
+~~~
+
+A complete v30 source retains its light and blend tables by default. Changing a master color can therefore affect every existing reference to that index. `--import-colors` takes just the 256 colors. `--relight` rebuilds light rows, with the specified fullbright indices fixed to themselves. New palettes generate light rows automatically. Manual cells are applied last. The key `"12,42"` means light row 12 and base index 42. `--blend-percent` creates a 256 × 256 nearest-color table with that foreground weight. Review custom tables before replacing them. Neither generated table can recover hand-authored lighting decisions.
+
+**Average visible fill colors…** samples the unlit base pixels of each indexed texture, excludes the transparent key, and looks up the nearest eligible color to the mean. A keyed texture also avoids zero as an output. Constant nonblack light ramps are excluded by default when light data is available. Pass `--allow-glow` to include them. Solid and fully transparent cels retain their original fill. This operation leaves every mip intact.

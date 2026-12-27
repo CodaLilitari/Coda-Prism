@@ -11,7 +11,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from . import archives, codec, interop
+from . import archives, bitmap_set, codec, interop, jk16
+from .cmp_tools import average_fill, edit_palette
 from .colormaps import describe, fill, light_audit, ramp, remap, tint
 from .core import (
     PROFILES,
@@ -44,6 +45,7 @@ from .multicmp import fit_palettes
 from .planes import encode_level, export_mip, replace_mip
 from .recipes import compile_recipe, recipe
 from .repair import repair
+from .sequence import arrange
 from .updates import update_status
 from .zone import zone, zone_bake
 
@@ -81,6 +83,8 @@ def inspect(source: str, profile: str = "jk") -> dict:
             }
         )
     mat = codec.read_mat(data)
+    if mat.bpp == 16 and mat.textures:
+        out["jk16_upload"] = jk16.report(mat)
     return (
         out
         | mat.info()
@@ -195,7 +199,9 @@ def render(source, palette=None, cel=0, mip=0, light=63, channel="rgba", tile=1)
     data = archives.read_bytes(source)
     mat = read_bm(data)[0] if data[:4] == BM else codec.read_mat(data)
     pal = palette_for(palette)
-    if channel == "glow":
+    if channel in ("jk16", "jk16-alpha", "jk16-changes"):
+        im = jk16.image(mat, cel, mip, channel)
+    elif channel == "glow":
         im = glow_mask(mat, cel, pal, mip)
     elif channel == "indices":
         im = mat.indexed_image(cel, mip, pal, light)
@@ -234,7 +240,7 @@ def preview(
     channel: str = "rgba",
     tile: int = 1,
 ) -> dict:
-    """Export a MAT cel/mip to PNG, BMP, GIF, TGA, TIFF, WebP or JPEG. Use indices for lossless indexed PNG."""
+    """Export a MAT cel/mip to PNG, BMP, GIF, TGA, TIFF, WebP or JPEG. Use indices for lossless indexed PNG, or jk16, jk16-alpha and jk16-changes to simulate classic 16-bit uploads."""
     im = render(source, palette, cel, mip, light, channel, tile)
     return save_bytes(output, image_bytes(im, output)) | {
         "width": im.width,
@@ -298,6 +304,7 @@ def convert(
     dry_run: bool = False,
     bmp_alpha: bool = False,
     diffusion: bool = False,
+    black: bool = False,
 ) -> dict:
     """Bake images or MATs in order into one material. Zero mips selects the profile limit. Dry run computes without writing."""
     if not output.lower().endswith(".mat"):
@@ -315,6 +322,7 @@ def convert(
         transparent,
         embedded,
         diffusion,
+        black,
     )
     dest = palette_for(palette)
     src = palette_for(source_palette) if source_palette else dest
@@ -349,10 +357,20 @@ def convert(
 
 
 def normalize_alpha(source: str, output: str, dry_run: bool = False) -> dict:
-    """Repair missing 1555 flags or rotate literal RGBA5551 to OpenJKDF2 ARGB1555 without filtering, including every mip."""
+    """Make a flagged ARGB1555 copy from high-bit, low-bit or keyed RGB565 words. Keep existing mips. A 565 conversion rounds green from 6 to 5 bits."""
     mat = codec.read_mat(archives.read_bytes(source))
-    if mat.format not in ("rgba5551", "rgba1555") or not mat.textures:
-        raise ValueError("Expected a textured RGBA5551 or ARGB1555 material")
+    source_format = mat.format
+    keyed = source_format == "rgb565" and any(t.transparent for t in mat.textures)
+    if not mat.textures or not (keyed or source_format in ("rgba5551", "rgba1555")):
+        raise ValueError(
+            "Expected a textured RGBA5551, ARGB1555 or keyed RGB565 material"
+        )
+    if any(
+        codec._channels(codec._resolve(mat.color_info, t.transparent))
+        != codec._channels(codec._FORMATS[source_format])
+        for t in mat.textures
+    ):
+        raise ValueError("The channel layout differs between textures.")
     if any(t.extra_flags & 2 for t in mat.textures):
         raise ValueError(
             "This material uses alpha for glow. Split its emissive mask first."
@@ -364,17 +382,46 @@ def normalize_alpha(source: str, output: str, dry_run: bool = False) -> dict:
         words = np.frombuffer(raw, "<u2")
         return ((words >> 1) | (words << 15)).astype("<u2").tobytes()
 
+    def from_key(raw, t):
+        words = np.frombuffer(raw, "<u2")
+        # Bound scratch storage even for long custom texture planes.
+        result = np.empty_like(words)
+        for start in range(0, len(words), 262144):
+            w = words[start : start + 262144]
+            green = (((w >> 5) & 63) * 31 + 31) // 63
+            bits = ((w & 0xF800) >> 1) | (green << 5) | (w & 31)
+            bits |= 0x8000
+            if t.transparent:
+                bits[w == t.key] = 0
+            result[start : start + len(w)] = bits
+        return result.tobytes()
+
+    before = jk16.report(mat)["totals"]
     planes = []
     for t in mat.textures:
-        levels = (
-            tuple(rotate(b) for b in t.levels) if mat.format == "rgba5551" else t.levels
+        if keyed:
+            levels = tuple(from_key(b, t) for b in t.levels)
+        elif source_format == "rgba5551":
+            levels = tuple(rotate(b) for b in t.levels)
+        else:
+            levels = t.levels
+        planes.append(
+            replace(t, levels=levels, transparent=True, key=0 if keyed else t.key)
         )
-        planes.append(replace(t, levels=levels, transparent=True))
     fixed = replace(mat, color_info=codec._FORMATS["rgba1555"], textures=tuple(planes))
     data = fixed.to_bytes()
     verified = codec.read_mat(data)
+    if verified.to_bytes() != data:
+        raise ValueError("Normalized material failed readback")
     result = {
-        "from": mat.format,
+        "from": source_format,
+        "before": before,
+        "after": jk16.report(verified)["totals"],
+        "warnings": [
+            "RGB565 color keys become cutouts. Green rounds from six bits to five."
+        ]
+        if keyed
+        else [],
         "to": verified.format,
         "textures": len(planes),
         "mips": sum(len(t.levels) for t in planes),
@@ -421,9 +468,21 @@ def batch(sources: list[str], output: str, settings: dict | None = None) -> dict
     }
 
 
-def unpack(source: str, output: str, palette: str | None = None) -> dict:
-    """Export an editable folder with each texture/mip as PNG plus original bytes and a manifest."""
+def unpack(
+    source: str,
+    output: str,
+    palette: str | None = None,
+    style: str = "png",
+    cel: int | None = None,
+) -> dict:
+    """Export a native PNG workspace, or numbered jkpaint8 / jkpaint24 BMPs for all cels or one selected cel."""
     raw = archives.read_bytes(source)
+    if style != "png":
+        return bitmap_set.export(raw, source, output, palette_for(palette), style, cel)
+    if cel is not None:
+        raise ValueError(
+            "Use jkpaint8 or jkpaint24 for cel selection. Native workspaces preserve every physical mip."
+        )
     with new_directory(output) as dest:
         info = _workspace(raw, dest, palette_for(palette))
     return {
@@ -459,7 +518,7 @@ def _workspace(raw, dest, palette):
 
 
 def rebuild(source: str, output: str) -> dict:
-    """Reassemble an unpacked folder, updating only touched PNG levels, retaining original metadata and shared bindings."""
+    """Reassemble an unpacked folder, updating only touched PNG or BMP levels, retaining original metadata and shared bindings."""
     data, changes = _rebuild_data(source)
     return save_bytes(output, data) | changes
 
@@ -468,7 +527,7 @@ def _rebuild_data(source):
     root = Path(source)
     manifest = json.loads((root / "prism.json").read_text("utf-8"))
     raw = archives.read_bytes(root / "original.mat")
-    if manifest.get("schema") != 1 or digest(raw) != manifest["sha256"]:
+    if manifest.get("schema") not in (1, 2) or digest(raw) != manifest["sha256"]:
         raise ValueError("Original material differs from manifest.")
     mat = codec.read_mat(raw)
     pal = None
@@ -477,6 +536,8 @@ def _rebuild_data(source):
         if digest(rgb) != manifest["palette"] or len(rgb) != 768:
             raise ValueError("Palette differs from manifest.")
         pal = codec.Palette(tuple(struct.iter_unpack("3B", rgb)))
+    if manifest["schema"] == 2:
+        return bitmap_set.restore(root, manifest, mat, pal)
     textures = list(mat.textures)
     changed = []
     records = iter(manifest["levels"])
@@ -654,6 +715,7 @@ COMMANDS = {
         preview,
         convert,
         solid,
+        arrange,
         normalize_alpha,
         bm_import,
         recipe,
@@ -666,6 +728,8 @@ COMMANDS = {
         replace_mip,
         rebuild,
         make_palette,
+        edit_palette,
+        average_fill,
         ramp,
         remap,
         fit_palettes,

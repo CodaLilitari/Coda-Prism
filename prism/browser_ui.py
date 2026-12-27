@@ -9,11 +9,41 @@ from PySide6.QtCore import QObject, QRunnable, QSettings, Qt, QThreadPool, Signa
 from PySide6.QtGui import QFontMetrics, QIcon
 
 from . import archives, codec, library
-from .core import ARCHIVES
+from .core import ARCHIVES, digest, save_bytes
 from .darkforces import read_bm
 from .widgets import pixmap
 
 USER = Qt.ItemDataRole.UserRole
+
+
+def desktop_save(path, data, backup):
+    """Save from an explicit native dialog, preserving every distinct old edit if requested."""
+    dest = Path(path)
+    saved = None
+    existed = dest.exists()
+    if backup and existed:
+        current = dest.stat()
+        before = codec._read(dest)
+        if before != data:
+            saved = dest.with_name(f"{dest.name}.{digest(before)[:12]}.bak")
+            try:
+                save_bytes(saved, before)
+            except FileExistsError:
+                if saved.is_symlink() or codec._read(saved) != before:
+                    raise ValueError(
+                        f"Another file occupies the backup path. Choose a new name: {saved}"
+                    ) from None
+            now = dest.stat()
+            if (now.st_size, now.st_mtime_ns, now.st_ino) != (
+                current.st_size,
+                current.st_mtime_ns,
+                current.st_ino,
+            ):
+                raise ValueError(
+                    "The destination changed while making a backup. Save a new copy."
+                )
+    save_bytes(dest, data, existed)
+    return saved
 
 
 class Preferences:
@@ -41,6 +71,12 @@ class Preferences:
         self.keep_zoom = self.toggle(options, "Keep zoom between materials", "zoom")
         self.keep_light = self.toggle(
             options, "Keep light level between materials", "light"
+        )
+        self.backup = self.toggle(
+            options, "Back up replaced MATs and images", "backup", False
+        )
+        self.backup.setToolTip(
+            "Keep a .bak copy beside a file when Save MAT or Export image would change it."
         )
         self.remember = self.toggle(
             options, "Remember folders and archives", "remember"

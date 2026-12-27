@@ -178,10 +178,40 @@ This uses unlit values. Cel and mip numbers are zero based. The edit must match 
 
 Indexed exports preserve numbers. PNG carries the transparency key. Indexed BMP retains the indices while the original MAT supplies the key. On return Prism checks the palette and transparency of the used entries. Use `--indices` only for a deliberate transfer of raw palette numbers. A truecolor edit of an indexed plane requires its CMP. RGB565 and ARGB1555 BMPs use explicit 16-bit masks. Keyed RGB uses a 32-bit V4 BMP so the cutout survives. Use `--bmp-alpha` to interpret the otherwise reserved byte of older 32-bit BMPs as opacity.
 
-For a new encode, `--magenta` treats exactly RGB (255, 0, 255) as transparent. Indexed output offers 8 × 8 ordered `--dither` within a lighting class or `--diffusion` for Pillow Floyd–Steinberg error diffusion. Use one method at a time. A different CMP can change fullbright behavior even if the brightest colors look identical.
+For a new encode, `--magenta` treats exactly RGB (255, 0, 255) as transparent. Use `--black` for pure black (0, 0, 0). Both switches are optional, may be combined and act before resizing. A keyed RGB565 output moves opaque key collisions by one blue step. Indexed output offers 8 × 8 ordered `--dither` within a lighting class or `--diffusion` for Pillow Floyd–Steinberg error diffusion. Use one method at a time. A different CMP can change fullbright behavior even if the brightest colors look identical.
 
 ## Alpha and glow
 
-Use `prism normalize-alpha old.mat flagged.mat --dry-run` when preparing an OpenJKDF2 cutout. It can repair a missing texture flag or rotate literal RGBA5551 words into high-bit ARGB1555. Choose the engine before changing anything. Infernal Machine can use literal low-bit alpha with a mode-2 descriptor and a clear texture flag. See [measured rendering](runtime.md).
+Use `prism normalize-alpha old.mat flagged.mat --dry-run` for a JK or MotS cutout, including the OpenJKDF2 family. It can restore a missing flag, rotate literal RGBA5551 words into high-bit ARGB1555 or convert a keyed RGB565 material. The last option maps every keyed texel to transparent black, keeps opaque textures opaque, and rounds green from six bits to five. It processes every stored level and reports visibility counts before and after. The red channel of a flagged 565 texture can determine opacity on these paths. Choose the engine before changing anything. Infernal Machine can use literal low-bit alpha with a mode-2 descriptor and a clear texture flag. See [measured rendering](runtime.md).
 
 Mat16 flag 2 uses the alpha field for a glow mask. Treating it as opacity will erase unlit details. `prism emissive art.png lit.mat --mask lamps.png` writes that extension and downsamples color and mask independently. `prism split-glow lit.mat separated --all-mips` produces albedo, mask, emission and a lighting study. For indexed art supply `--palette scene.cmp`. In that case emission comes from constant, nonblack CMP entries, excluding transparent pixels. For OpenJKDF2 use [JKGM](jkgm.md) to carry separate emissive artwork.
+
+## Inspect a JK upload
+
+**JK upload** in the studio reads the actual 16-bit words according to the texture flag. **JK wipe** keeps the declared color layout on the left and shows this simulation on the right. The **Alpha** channel isolates the mask. **Visibility** shows lost texels in orange, newly opaque ones in cyan and unchanged coverage in dark violet. **Export proof** saves the selected simulation or mask. Open **Tools → Libraries and projects → Repair mip counts or alpha flags…** for a checked copy.
+
+~~~powershell
+prism inspect glass.mat --profile mots
+prism preview glass.mat upload.png --channel jk16
+prism preview glass.mat coverage.png --channel jk16-alpha
+prism preview glass.mat changed.png --channel jk16-changes
+prism normalize-alpha glass.mat fixed.mat --dry-run
+~~~
+
+Read `jk16_upload` in the inspection report. It counts each physical mip once, including unbound textures. Alpha values of 128 or greater count as visible. A declared key is honored when the file uses a key instead of alpha bits. Upload interprets flagged words as ARGB1555, others as opaque RGB565. This models channel choice before blending, surface flags, filtering, light, glow and driver behavior. It does not predict the exact pixels in a gameplay capture. The `jk`, `mots`, `openjk`, `fork` and `jkzone` authoring profiles resolve `rgb5551` and `rgba5551` to the flagged high-bit format. The low-level codec reads each original descriptor literally.
+
+## Rearrange cels without encoding
+
+![A six-cel sequence sharing four textures and retaining three stored levels](sequence.png)
+
+Open **Tools → Arrange native cels…** on a version 50 external-palette or packed material. Type an order starting at zero, or use the arrows, Repeat, Reverse and Remove. Review the resulting binding and mip count before saving a copy. For a two-frame source with at least two levels per cel, try the following.
+
+~~~powershell
+prism arrange switch.mat pulse.mat --order 0 1 0 --textures compact --levels 2 --dry-run
+prism arrange switch.mat pulse.mat --order 0 1 0 --textures compact --levels 2
+prism replace-mip pulse.mat detail.png unique.mat --cel 2 --append --detach --profile jk --dry-run
+~~~
+
+`keep` retains the original texture table, including any records left unused. `compact` keeps referenced records in first-use order. `merge` shares identical texture records, including flags, reserved fields and all retained mip bytes. `independent` gives each textured cel its own copy. Solid cels keep their color indices. The optional `--levels` cap counts the base. Omitting it keeps all levels. Output still has to satisfy the selected profile.
+
+`--append` chooses the next smaller level. Supply an image at exactly those dimensions. The desktop reference in this mode is a downscaled view of the last stored plane. `--detach` copies a shared record before editing just one cel. Inspect `original_cels` and `affected_cels`. Without detaching, all cels bound to that record see the change. In either case, the other levels retain their stored bytes.

@@ -47,10 +47,29 @@ async def drive(root):
             return r.structured_content
 
         assert (await call("update_status"))["current"]
+        assert (await call("inspect", source=out))["jk16_upload"]["totals"]["lost"] == 0
+        mask = await client.call_tool(
+            "prism_view", {"source": out, "channel": "jk16-alpha"}
+        )
+        assert mask.content[0].type == "image", mask.content
+        duplicate = str(root / "repeat.mat")
+        arranged = await call(
+            "arrange", source=out, order=[0, 0], levels=2, output=duplicate
+        )
+        assert arranged["bindings"] == [0, 0] and arranged["written"]
         plane = str(root / "plane.bmp")
         assert (await call("export_mip", source=out, output=plane, mip=2))[
             "bmp_bits"
         ] == 16
+        extended = await call(
+            "replace_mip",
+            source=duplicate,
+            image=plane,
+            output=str(root / "appended.mat"),
+            append=True,
+            detach=True,
+        )
+        assert extended["appended"] and extended["affected_cels"] == [0]
         planned = await call(
             "replace_mip",
             source=out,
@@ -94,6 +113,38 @@ async def drive(root):
             format="indexed",
             diffusion=True,
         )
+        edited = str(root / "edited.cmp")
+        changes = await call(
+            "edit_palette",
+            source=cmp_path,
+            output=edited,
+            edits={"91": "D64AEE"},
+            light_edits={"2,91": 5},
+            blend_percent=40,
+        )
+        assert changes["changed_indices"] == [91] and changes["blend_changed"]
+        assert (await call("ramp", source=edited, index=91))["indices"][2] == 5
+        assert (
+            await call(
+                "average_fill",
+                source=indexed,
+                palette=edited,
+                output=str(root / "average.mat"),
+                dry_run=True,
+            )
+        )["dry_run"]
+        numbered = str(root / "numbered")
+        await call(
+            "unpack",
+            source=indexed,
+            palette=cmp_path,
+            output=numbered,
+            style="jkpaint24",
+            cel=0,
+        )
+        assert (
+            await call("rebuild", source=numbered, output=str(root / "rebuilt.mat"))
+        )["byte_exact"]
         await call(
             "fit_palettes",
             source=indexed,

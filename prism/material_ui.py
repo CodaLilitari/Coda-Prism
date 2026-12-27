@@ -42,7 +42,7 @@ class RepairDesk(Workbench):
         self.resize(820, 540)
         view, col = panel()
         self.task = combo(
-            [("Overstated mip counts", "mips"), ("OpenJKDF2 alpha flags", "alpha")]
+            [("Overstated mip counts", "mips"), ("JK cutouts and alpha flags", "alpha")]
         )
         self.input = line("A MAT, GOB, GOO or archive::member.mat")
         col.addLayout(
@@ -84,7 +84,7 @@ class RepairDesk(Workbench):
         alpha = self.task.currentData() == "alpha"
         self.op = ops.normalize_alpha if alpha else ops.repair
         self.text.setText(
-            "Convert literal low-bit RGBA5551 to ARGB1555 or restore bit 0 on an ARGB1555 MAT. No filtering. Glow masks are excluded."
+            "Convert RGBA5551 or keyed RGB565 to high-bit ARGB1555, or repair missing flags. Keeps stored mips. RGB565 loses one green bit. Excludes glow masks."
             if alpha
             else "Check for a single texture ending on an exact mip boundary. Only the stored count changes. A GOB or GOO produces a sparse overlay. Incomplete pixels stay untouched."
         )
@@ -135,7 +135,7 @@ class RepairDesk(Workbench):
         else:
             ready = bool(result["changed_flags"] or result["from"] != result["to"])
             self.entries.setPlainText(
-                f"{result['from']} → {result['to']}\n{result['textures']} textures  ·  {result['mips']} mips  ·  {result['changed_flags']} flags to restore\n\nOutput SHA256\n{result['sha256']}"
+                f"{result['from']} → {result['to']}\n{result['textures']} textures  ·  {result['mips']} mips  ·  {result['changed_flags']} flags to restore\n\nBefore   ·   {result['before']['lost']} lost    {result['before']['gained']} gained\nAfter   ·   {result['after']['lost']} lost    {result['after']['gained']} gained\n{' '.join(result['warnings'])}\n\nOutput SHA256\n{result['sha256']}"
             )
             self.message(
                 "Ready to normalize."

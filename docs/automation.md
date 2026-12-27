@@ -6,15 +6,15 @@ The CLI and JSON Lines paths use NumPy and Pillow without loading Qt. The option
 
 Run `prism --help` and `prism convert --help` for current signatures. CLI positional arguments are listed in order. Image sources go before the output. Use hyphens in CLI names, underscores in JSON and `prism_` plus the JSON name in MCP. For example, `light-audit` becomes `light_audit` and `prism_light_audit`. File-writing operations require a new destination. The desktop Save dialog can explicitly replace a file.
 
-The 47 shared operations use the same argument definitions in all three interfaces.
+The 50 shared operations use the same argument definitions in all three interfaces. MCP adds `prism_view` for 51 tools.
 
 | Task | Operations |
 | --- | --- |
 | Inspect inputs | `profiles`, `inspect`, `browse`, `find`, `audit`, `references` |
 | Produce visual evidence | `preview`, `proof`, `palette`, plus MCP-only `prism_view` |
-| Author and revise | `convert`, `solid`, `batch`, `unpack`, `rebuild`, `repair`, `normalize_alpha`, `bm_import` |
+| Author and revise | `convert`, `solid`, `arrange`, `batch`, `unpack`, `rebuild`, `repair`, `normalize_alpha`, `bm_import` |
 | Work with physical mips and glow | `export_mip`, `replace_mip`, `emissive`, `split_glow` |
-| Work with CMP data | `make_palette`, `tint`, `ramp`, `light_audit`, `remap`, `fill`, `fit_palettes`, `suggest_palette` |
+| Work with CMP data | `make_palette`, `edit_palette`, `average_fill`, `tint`, `ramp`, `light_audit`, `remap`, `fill`, `fit_palettes`, `suggest_palette` |
 | Edit libraries and projects | `extract`, `pack`, `patch_cnd`, `export_library`, `rebuild_library`, `recipe`, `compile_recipe` |
 | Target replacement loaders | `overrides`, `jkgm_signatures`, `jkgm_compile`, `jkgm_coverage`, `jkgm_audit`, `jkgm_preview`, `jkgm_fallback` |
 | Prepare an exchange | `handoff`, `zone`, `zone_bake` |

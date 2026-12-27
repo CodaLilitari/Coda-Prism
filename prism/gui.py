@@ -43,9 +43,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import archives, codec
+from . import archives, codec, jk16
 from . import operations as ops
-from .browser_ui import Browser, Preferences
+from .browser_ui import Browser, Preferences, desktop_save
+from .color_ui import ColorDesk
 from .core import (
     ARCHIVES,
     IMAGE_EXT,
@@ -68,6 +69,7 @@ from .mip_ui import MipDesk
 from .pack_ui import PackDesk
 from .palette_ui import PaletteDesk
 from .recipes import read_recipe, stem
+from .sequence_ui import SequenceDesk
 from .specimens import STUDIES, specimen
 from .tool_ui import captured_palette
 from .updater_ui import UpdatePanel
@@ -239,6 +241,7 @@ class Studio(QMainWindow):
             ("Repair mip counts or alpha flags…", lambda: self.workbench(RepairDesk)),
             ("Export Mat16 project…", lambda: self.stage("mat16s")),
             ("Export MatMaster project…", lambda: self.stage("mtm")),
+            ("Export JKPaint bitmaps…", lambda: self.stage("jkpaint")),
             ("Export editable mip folder…", lambda: self.stage("unpack")),
             ("Rebuild edited folder…", self.rebuild),
             ("Batch convert images…", self.batch),
@@ -246,10 +249,12 @@ class Studio(QMainWindow):
             stock.addAction(title, fn)
         cmp_menu = self.menu.addMenu("Colormaps")
         for title, fn in [
+            ("Create or edit CMP…", lambda: self.workbench(ColorDesk)),
             ("Compare and fit scene CMPs…", lambda: self.workbench(PaletteDesk)),
             ("Inspect light and blend tables…", self.light_desk),
             ("Export lit palette…", self.export_palette),
             ("Audit fills and luminous texels…", lambda: self.index_action("audit")),
+            ("Average visible fill colors…", lambda: self.index_action("average")),
             ("Edit cel fills as a copy…", lambda: self.index_action("fill")),
             ("Remap to another CMP…", lambda: self.index_action("remap")),
             ("Tint the selected master CMP…", self.tint_palette),
@@ -267,6 +272,7 @@ class Studio(QMainWindow):
             ("Find model / level references…", self.refs),
             ("Import from clipboard", self.paste),
             ("Copy preview", self.copy),
+            ("Arrange native cels…", lambda: self.workbench(SequenceDesk)),
             ("Replace selected cel…", self.replace_cel),
             ("Export or replace a stored mip…", lambda: self.workbench(MipDesk)),
             (
@@ -462,8 +468,20 @@ class Studio(QMainWindow):
         self.canvas = Canvas()
         self.canvas.set_fuchsia(self.preferences.fuchsia.isChecked())
         self.preferences.fuchsia.toggled.connect(self.canvas.set_fuchsia)
-        self.mode = combo(["Output", "Source", "Wipe", "Difference"])
-        self.mode.setToolTip("Difference magnifies errors 8× including alpha")
+        self.mode = combo(
+            [
+                "Output",
+                "Source",
+                "Wipe",
+                "Difference",
+                "JK upload",
+                "JK wipe",
+                "Visibility",
+            ]
+        )
+        self.mode.setToolTip(
+            "Difference magnifies errors 8× including alpha. For 16-bit output, JK wipe compares the declared format (left) with the simulated classic upload (right). Visibility shows lost pixels in orange and gained pixels in cyan."
+        )
         self.channel = combo(["RGBA", "RGB", "Red", "Green", "Blue", "Alpha"])
         self.mip = combo(["Base"])
         self.tile = button(
@@ -587,8 +605,11 @@ class Studio(QMainWindow):
         row(lay, label("Cutoff", "muted"), (self.threshold, 1), self.thnum)
         self.key = QSpinBox()
         self.key.setRange(0, 255)
-        self.magenta = QCheckBox("Key magenta")
-        row(lay, self.magenta, None, label("Index", "muted"), self.key)
+        self.magenta = QCheckBox("Magenta")
+        self.magenta.setToolTip("Make pure magenta (#FF00FF) transparent")
+        self.black = QCheckBox("Black")
+        self.black.setToolTip("Make pure black (#000000) transparent")
+        row(lay, self.magenta, self.black, None, label("Index", "muted"), self.key)
         self.glow = combo(
             [
                 ("Use all colors", "allow"),
@@ -625,6 +646,7 @@ class Studio(QMainWindow):
         for w in (self.key, self.threshold):
             w.valueChanged.connect(self.modify)
         self.magenta.toggled.connect(self.modify)
+        self.black.toggled.connect(self.modify)
 
     def browse(self):
         files = QFileDialog.getOpenFileNames(
@@ -875,6 +897,7 @@ class Studio(QMainWindow):
             return
         self.dither.setCurrentIndex(0)
         self.magenta.setChecked(False)
+        self.black.setChecked(False)
         self.glow.setCurrentIndex(0)
         self.transparency.setCurrentIndex(0)
         self.threshold.setValue(128)
@@ -898,7 +921,7 @@ class Studio(QMainWindow):
         else:
             self.sync_format(
                 ("rgba5551" if self.profiles.currentData() == "indy" else "rgba1555")
-                if self.images[0].getextrema()[3][0] < 255
+                if any(frame.getextrema()[3][0] < 255 for frame in self.images)
                 else "rgb565"
             )
             select(self.resize_mode, "nearest")
@@ -947,6 +970,7 @@ class Studio(QMainWindow):
             self.glow.currentData() if indexed else "allow",
             self.transparency.currentData() if self.transparency.isEnabled() else None,
             diffusion=indexed and self.dither.currentData() == "diffusion",
+            black=self.black.isChecked(),
         )
 
     def schedule(self):
@@ -1117,13 +1141,33 @@ class Studio(QMainWindow):
         light = self.light.value() if self.light.isEnabled() else 63
         out = self.output.image(n, m, self.pal, light)
         binding = self.output.cels[n].texture
+        can_simulate = binding is not None and self.output.bpp == 16
+        for index in range(4, self.mode.count()):
+            self.mode.model().item(index).setEnabled(can_simulate)
+        if not can_simulate and self.mode.currentIndex() >= 4:
+            self.mode.blockSignals(True)
+            self.mode.setCurrentIndex(0)
+            self.mode.blockSignals(False)
+        display = self.mode.currentText()
+        special = display in ("JK upload", "JK wipe", "Visibility")
         if (
-            binding is not None
+            not special
+            and binding is not None
             and self.output.textures[binding].extra_flags & 2
             and self.channel.currentText() != "Alpha"
         ):
             out = lit_mask(out, light)
         src = self.prepared[n]
+        channel = self.channel.currentText()
+        self.channel.setEnabled(display != "Visibility")
+        self.export_png.setText("Export proof" if special else "Export image")
+        if special:
+            src = out
+            if display == "Visibility":
+                out = jk16.image(self.output, n, m, "jk16-changes").convert("RGBA")
+                channel = "RGBA"
+            else:
+                out = jk16.image(self.output, n, m)
         if out.size != src.size:
             src = src.resize(out.size, Image.Resampling.BOX)
         indices = None
@@ -1136,14 +1180,28 @@ class Studio(QMainWindow):
         self.canvas.show_image(
             src,
             out,
-            self.mode.currentText(),
-            self.channel.currentText(),
+            "Wipe" if display == "JK wipe" else display,
+            channel,
             self.tile.isChecked(),
             indices,
         )
         self.detail.setText(
             f"{out.width} × {out.height}   /   {self.output.format.upper()}   /   {self.mip.count()} LV"
         )
+        if special:
+            tex = self.output.textures[binding]
+            loss = jk16.counts(self.output, tex, tex.levels[m])
+            self.detail.setText(
+                "Orange · lost   /   Cyan · gained"
+                if display == "Visibility"
+                else f"{self.output.format.upper()}  →  JK {jk16.layout(tex).upper()}"
+            )
+            self.delta.setText(f"−{loss['lost']:,}  /  +{loss['gained']:,} px")
+            self.delta.setToolTip(
+                "Visibility changes at alpha 128 before filtering, blending and lighting. Emission is excluded."
+            )
+            return
+        self.delta.setToolTip("")
         measure = metrics(src, out)
         self.delta.setText(
             "Exact" if measure["exact"] else f"RGB MAE  {measure['rgb_mae']:.2f}"
@@ -1153,7 +1211,9 @@ class Studio(QMainWindow):
         self.frames.blockSignals(True)
         self.frames.clear()
         for i, im in enumerate(self.images):
-            self.frames.addItem(QListWidgetItem(thumbnail(im), f"{i + 1:02}"))
+            item = QListWidgetItem(thumbnail(im), f"{i:02}")
+            item.setToolTip(f"Cel {i} (frame {i + 1} of {len(self.images)})")
+            self.frames.addItem(item)
         self.frames.setCurrentRow(min(n, len(self.images) - 1))
         self.frames.blockSignals(False)
         self.frame_title.setText(f"CELS  {len(self.images):02}")
@@ -1388,6 +1448,13 @@ class Studio(QMainWindow):
             )
             self.changed = True
 
+    def publish_desktop(self, path, data, title="Saved"):
+        backup = desktop_save(path, data, self.preferences.backup.isChecked())
+        self.status.setText(
+            f"{title}  ·  {path}"
+            + (f"   /   Backup  ·  {backup.name}" if backup else "")
+        )
+
     def save_mat(self):
         if self.output and self.save.isEnabled():
             path = QFileDialog.getSaveFileName(
@@ -1395,9 +1462,8 @@ class Studio(QMainWindow):
             )[0]
             if path:
                 try:
-                    save_bytes(path, self.output.to_bytes(), True)
+                    self.publish_desktop(path, self.output.to_bytes())
                     self.changed = False
-                    self.status.setText("Saved  ·  " + path)
                 except Exception as e:
                     self.fail(e)
 
@@ -1412,6 +1478,36 @@ class Studio(QMainWindow):
             if path:
                 try:
                     mat = self.output
+                    if self.mode.currentText() in (
+                        "JK upload",
+                        "JK wipe",
+                        "Visibility",
+                    ):
+                        chan = (
+                            "jk16-changes"
+                            if self.mode.currentText() == "Visibility"
+                            else (
+                                "jk16-alpha"
+                                if self.channel.currentText() == "Alpha"
+                                else "jk16"
+                            )
+                        )
+                        sample = jk16.image(
+                            mat,
+                            max(0, self.frames.currentRow()),
+                            self.mip.currentIndex(),
+                            chan,
+                        )
+                        if chan == "jk16":
+                            key = self.channel.currentText()
+                            if key == "RGB":
+                                sample = sample.convert("RGB")
+                            elif key != "RGBA":
+                                sample = sample.getchannel(key[0])
+                        self.publish_desktop(
+                            path, ops.image_bytes(sample, path), "Saved JK upload proof"
+                        )
+                        return
                     fn = mat.indexed_image if mat.bpp == 8 else mat.image
                     data = ops.image_bytes(
                         fn(
@@ -1422,8 +1518,7 @@ class Studio(QMainWindow):
                         ),
                         path,
                     )
-                    save_bytes(path, data, True)
-                    self.status.setText("Saved  ·  " + path)
+                    self.publish_desktop(path, data)
                 except Exception as e:
                     self.fail(e)
 
@@ -1530,7 +1625,7 @@ class Studio(QMainWindow):
                 src = str(Path(d) / filename)
                 save_bytes(src, self.output.to_bytes())
                 pal = None
-                if self.pal and self.output.bpp == 8:
+                if self.pal and (self.output.bpp == 8 or task == "jkpaint"):
                     if task == "handoff" and not self.pal.header:
                         raise ValueError(
                             "Use a native CMP for an indexed editor exchange."
@@ -1558,6 +1653,29 @@ class Studio(QMainWindow):
                     if not ok:
                         return
                     result = ops.zone([src], dest, game, folder)
+                elif task == "jkpaint":
+                    selected = max(0, self.frames.currentRow())
+                    options = {
+                        "All cels   ·   indexed 8-bit": ("jkpaint8", None),
+                        "All cels   ·   RGB 24-bit": ("jkpaint24", None),
+                        f"Cel {selected + 1}   ·   indexed 8-bit": (
+                            "jkpaint8",
+                            selected,
+                        ),
+                        f"Cel {selected + 1}   ·   RGB 24-bit": ("jkpaint24", selected),
+                    }
+                    choice, ok = QInputDialog.getItem(
+                        self,
+                        "Export JKPaint bitmaps",
+                        "Include all stored mip levels for",
+                        list(options),
+                        int(self.output.bpp != 8),
+                        False,
+                    )
+                    if not ok:
+                        return
+                    style, cel = options[choice]
+                    result = ops.unpack(src, dest, pal, style=style, cel=cel)
                 elif task in ("mat16s", "mtm"):
                     result = ops.recipe(src, dest, pal, style=task)
                 elif task == "split_glow":
@@ -1666,16 +1784,15 @@ class Studio(QMainWindow):
             or self.output.kind not in (0, 2)
         ):
             return self.fail("Choose an indexed v50 MAT with external palette.")
-        if task != "fill" and not (self.pal and self.pal.lights):
+        if task != "fill" and not (self.pal and (self.pal.lights or task == "average")):
             return self.fail("Load the source CMP first.")
         try:
             with tempfile.TemporaryDirectory() as directory:
                 src = str(Path(directory) / "current.mat")
                 save_bytes(src, self.output.to_bytes())
+                pal = captured_palette(directory, self.pal)
                 if task == "audit":
-                    return self.show_report(
-                        "Lighting audit", ops.light_audit(src, self.pal_ref)
-                    )
+                    return self.show_report("Lighting audit", ops.light_audit(src, pal))
                 if task == "fill":
                     fills = " ".join(str(c.color) for c in self.output.cels)
                     entry, ok = QInputDialog.getText(
@@ -1684,7 +1801,7 @@ class Studio(QMainWindow):
                     if not ok:
                         return
                     indices = list(map(int, entry.replace(",", " ").split()))
-                else:
+                elif task == "remap":
                     choices = [
                         self.palettes.itemData(i) for i in range(self.palettes.count())
                     ]
@@ -1718,11 +1835,12 @@ class Studio(QMainWindow):
                     "Material (*.mat)",
                 )[0]
                 if path:
-                    result = (
-                        ops.fill(src, path, indices)
-                        if task == "fill"
-                        else ops.remap(src, self.pal_ref, target, path)
-                    )
+                    if task == "fill":
+                        result = ops.fill(src, path, indices)
+                    elif task == "average":
+                        result = ops.average_fill(src, pal, path)
+                    else:
+                        result = ops.remap(src, pal, target, path)
                     self.show_report("Saved a new material", result)
         except Exception as exc:
             self.fail(exc)

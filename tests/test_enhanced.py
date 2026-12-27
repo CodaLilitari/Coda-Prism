@@ -30,7 +30,7 @@ def test_alpha_hardware_flags_and_word_rotation(example, tmp_path):
     assert correct.image().getpixel((2, 3)) == (0, 255, 255, 0)
     legacy = replace(correct, textures=(replace(t, transparent=False),))
     assert not check(legacy, "fork")["ok"]
-    for profile in ["openjk", "fork", "jkzone"]:
+    for profile in ["jk", "mots", "openjk", "fork", "jkzone"]:
         plan = ops.convert([src], base, profile, "rgba5551", dry_run=True)
         assert (
             plan["settings"]["format"] == "rgba1555"

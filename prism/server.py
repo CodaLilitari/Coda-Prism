@@ -47,7 +47,7 @@ def create_server():
         channel: str = "rgba",
         tile: int = 1,
     ):
-        """Return a PNG preview directly to the agent. Without a CMP, external indexed colors appear gray."""
+        """Return a PNG preview directly to the agent. Without a CMP, external indexed colors appear gray. Channels jk16, jk16-alpha and jk16-changes simulate classic 16-bit upload."""
         im = render(source, palette, cel, mip, light, channel, tile)
         im.thumbnail((768, 768))
         return ImageContent(

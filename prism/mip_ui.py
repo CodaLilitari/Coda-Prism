@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+from PIL import Image
 from PySide6.QtWidgets import QCheckBox, QFileDialog
 
 from . import archives, planes
 from .core import save_bytes
 from .library_ui import integer
 from .recipes import stem
-from .tool_ui import Workbench, browse, line, note, panel, row
+from .tool_ui import Workbench, browse, line, note, panel, row, scroll
 from .widgets import Canvas, button, combo, label
 
 
@@ -19,6 +20,7 @@ class MipDesk(Workbench):
         super().__init__(owner, "Stored mip editor", "ONE LEVEL")
         self.mat = owner.output
         self.pal = owner.pal or self.mat.palette
+        self.profile = owner.profiles.currentData()
         self.result = None
         self.before = None
         self.stage = None
@@ -31,7 +33,7 @@ class MipDesk(Workbench):
         self.cel = integer(0, len(self.mat.cels) - 1, i)
         self.mip = integer(0, 30, max(0, owner.mip.currentIndex()))
         bar, controls = panel()
-        bar.setMinimumWidth(282)
+        bar.setMinimumWidth(280)
         bar.setMaximumWidth(370)
         controls.addWidget(label("SOURCE PLANE", "section"))
         controls.addLayout(
@@ -42,6 +44,9 @@ class MipDesk(Workbench):
                 (self.mip, 1),
             )
         )
+        self.append = QCheckBox("Append next smaller level")
+        self.append.toggled.connect(self.select)
+        controls.addWidget(self.append)
         self.summary = note("")
         controls.addWidget(self.summary)
         self.export_button = button("Export original PNG or BMP…", self.export)
@@ -59,14 +64,18 @@ class MipDesk(Workbench):
         self.indices.setEnabled(self.mat.bpp == 8)
         self.dither = QCheckBox("Dither colors")
         self.alpha = QCheckBox("Read reserved BMP bits as alpha")
-        for opt in (self.indices, self.dither, self.alpha):
+        self.detach = QCheckBox("Edit this cel independently")
+        self.detach.setToolTip(
+            "Duplicate a shared texture record so other cels keep their stored levels."
+        )
+        for opt in (self.indices, self.dither, self.alpha, self.detach):
             controls.addWidget(opt)
             opt.toggled.connect(self.invalidate)
         self.preview_button = button("Preview replacement", self.preview)
         controls.addWidget(self.preview_button)
         controls.addWidget(
             note(
-                "Save uses the previewed pixels. Other mip levels and MAT header fields stay untouched. Mip 0 is the base texture."
+                "Save writes the previewed level. Other mip pixels stay intact. Mip 0 is the base texture."
             )
         )
         controls.addStretch()
@@ -86,7 +95,10 @@ class MipDesk(Workbench):
         self.readout = label("", "mono")
         col.addWidget(self.readout)
         self.canvas.sample.connect(self.readout.setText)
-        self.body.addLayout(row(bar, (view, 1), spacing=12), 1)
+        left = scroll(bar)
+        left.setMinimumWidth(313)
+        left.setMaximumWidth(360)
+        self.body.addLayout(row(left, (view, 1), spacing=12), 1)
         self.mode.currentIndexChanged.connect(self.render)
         self.tile.toggled.connect(self.render)
         self.image.textChanged.connect(self.invalidate)
@@ -101,21 +113,41 @@ class MipDesk(Workbench):
             len(self.mat.textures[t].levels) - 1 if t is not None else 0
         )
         self.mip.blockSignals(False)
+        self.mip.setEnabled(not self.append.isChecked())
         self.canvas.fit()
         self.before = None
         self.stage = None
         if t is not None:
             cel, mip = self.cel.value(), self.mip.value()
-            self.stage = planes.binding(self.mat, cel, mip)
-            self.before = self.mat.image(cel, mip, self.pal, light=None)
+            if self.append.isChecked():
+                try:
+                    interim, mip = planes.extended(self.mat, cel, self.profile)
+                except ValueError as exc:
+                    self.summary.setText(str(exc))
+                    self.export_button.setEnabled(False)
+                    self.detach.setEnabled(False)
+                    self.invalidate()
+                    return
+                self.stage = planes.binding(interim, cel, mip)
+                self.before = self.mat.image(cel, mip - 1, self.pal, light=None).resize(
+                    interim.textures[t].size(mip), Image.Resampling.LANCZOS
+                )
+            else:
+                self.stage = planes.binding(self.mat, cel, mip)
+                self.before = self.mat.image(cel, mip, self.pal, light=None)
             shared = self.stage["affected_cels"]
             refs = ", ".join(map(str, shared[:8])) + (" …" if len(shared) > 8 else "")
             self.summary.setText(
-                f"Texture {t}  ·  {self.before.width} × {self.before.height}  ·  {self.mat.format}\nBound to {len(shared)} cel(s)  ·  {refs}"
+                f"Texture {t}  ·  mip {mip}  ·  {self.before.width} × {self.before.height}  ·  {self.mat.format}\nBound to {len(shared)} cel(s)  ·  {refs}"
             )
         else:
             self.summary.setText("Solid cel. Select a textured cel.")
-        self.export_button.setEnabled(self.before is not None)
+        self.detach.setEnabled(
+            bool(self.stage and len(self.stage["affected_cels"]) > 1)
+        )
+        self.export_button.setEnabled(
+            self.before is not None and not self.append.isChecked()
+        )
         self.invalidate()
 
     def invalidate(self):
@@ -128,7 +160,11 @@ class MipDesk(Workbench):
         self.preview_button.setEnabled(
             self.before is not None and bool(self.image.text().strip())
         )
-        self.message("The selected mip is shown without scene lighting.")
+        self.message(
+            "Source shows a scaled reference from the last mip."
+            if self.append.isChecked() and self.before
+            else "The selected mip is shown without scene lighting."
+        )
         self.render()
 
     def render(self):
@@ -136,13 +172,13 @@ class MipDesk(Workbench):
         if self.before is None:
             self.canvas.clear_image()
             return
-        c, m = self.cel.value(), self.mip.value()
+        c, m = self.cel.value(), self.stage["mip"]
         current = self.result or self.mat
         out = current.image(c, m, self.pal, light=None) if self.result else self.before
         key = self.mode.currentText() if self.result else "Source"
         indices = (
-            current.textures[self.stage["texture"]].levels[m]
-            if current.bpp == 8
+            current.textures[current.cels[c].texture].levels[m]
+            if current.bpp == 8 and (self.result or not self.append.isChecked())
             else None
         )
         self.canvas.show_image(
@@ -152,12 +188,15 @@ class MipDesk(Workbench):
     def preview(self):
         mat, pal = self.mat, self.pal
         name = self.image.text().strip()
-        c, m = self.cel.value(), self.mip.value()
+        c, m = self.cel.value(), self.stage["mip"]
         raw = self.indices.isChecked()
         opts = {
             "indices": raw,
             "dither": not raw and self.dither.isChecked(),
             "bmp_alpha": not raw and self.alpha.isChecked(),
+            "append": self.append.isChecked(),
+            "detach": self.detach.isEnabled() and self.detach.isChecked(),
+            "profile": self.profile,
         }
         self.invalidate()
 
