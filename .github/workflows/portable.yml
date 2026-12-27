@@ -1,6 +1,12 @@
 name: Native portable builds
 on:
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Native platform to test
+        type: choice
+        options: [all, windows-x64, windows-arm64, linux-x64, linux-arm64, macos-x64, macos-arm64]
+        default: all
 
 permissions:
   contents: read
@@ -11,14 +17,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { host: windows-2025, arch: x64, target: windows-x64 }
-          - { host: windows-11-arm, arch: arm64, target: windows-arm64 }
-          - { host: ubuntu-24.04, arch: x64, target: linux-x64 }
-          - { host: ubuntu-24.04-arm, arch: arm64, target: linux-arm64 }
-          - { host: macos-15-intel, arch: x64, target: macos-x64 }
-          - { host: macos-15, arch: arm64, target: macos-arm64 }
-    runs-on: ${{ matrix.host }}
+        target: ${{ inputs.platform == 'all' && fromJSON('["windows-x64","windows-arm64","linux-x64","linux-arm64","macos-x64","macos-arm64"]') || fromJSON(format('["{0}"]', inputs.platform)) }}
+    runs-on: ${{ fromJSON('{"windows-x64":"windows-2025","windows-arm64":"windows-11-arm","linux-x64":"ubuntu-24.04","linux-arm64":"ubuntu-24.04-arm","macos-x64":"macos-15-intel","macos-arm64":"macos-15"}')[matrix.target] }}
     timeout-minutes: 35
     env:
       PYTHONUTF8: "1"
@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-          architecture: ${{ matrix.arch }}
+          architecture: ${{ endsWith(matrix.target, '-arm64') && 'arm64' || 'x64' }}
       - name: Qt desktop libraries
         if: runner.os == 'Linux'
         run: |
@@ -44,7 +44,14 @@ jobs:
           root=pathlib.Path(os.environ["RUNNER_TEMP"])/"prism-venv"
           subprocess.run([sys.executable,"-m","venv",root],check=True)
           py=root/("Scripts/python.exe" if os.name=="nt" else "bin/python")
-          subprocess.run([py,"-m","pip","install","--disable-pip-version-check","--only-binary=:all:","-r","windows-requirements.txt"],check=True)
+          options=["--only-binary=:all:"]
+          if sys.platform=="darwin" and os.uname().machine=="x86_64":
+              # The release has no prebuilt Intel Mac cryptography wheel.
+              options+=["--no-binary=cryptography"]
+              os.environ["OPENSSL_DIR"]=subprocess.check_output(["brew","--prefix","openssl@3"],text=True).strip()
+              os.environ["OPENSSL_STATIC"]="1"
+              subprocess.run(["rustc","--version"],check=True)
+          subprocess.run([py,"-m","pip","install","--disable-pip-version-check",*options,"-r","windows-requirements.txt"],check=True)
           with open(os.environ["GITHUB_ENV"],"a",encoding="utf-8") as f:
               print("PRISM_PYTHON="+str(py),file=f)
       - name: Test, bundle, extract and launch the packaged studio, CLI and MCP
