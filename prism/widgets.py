@@ -163,7 +163,13 @@ class Canvas(QWidget):
             "Scroll to zoom • drag to pan • double-click to fit • drag the comparison line to wipe"
         )
 
-    def show_image(self, src, out, mode, channel, tiled):
+    def clear_image(self):
+        self.orig = self.output = self.im = self.src = self.dst = self.indices = None
+        self.drag = None
+        self.update()
+
+    def show_image(self, src, out, mode, channel, tiled, indices=None):
+        self.indices = indices
         self.mode = mode
         self.tiled = tiled
 
@@ -300,8 +306,16 @@ class Canvas(QWidget):
             pix = (
                 self.orig if self.mode == "Wipe" and fx < self.split else self.im
             ).getpixel((x, y))
+            index = ""
+            if (
+                self.indices
+                and self.mode not in ("Difference", "Source")
+                and not (self.mode == "Wipe" and fx < self.split)
+            ):
+                index = f"   idx {self.indices[y * self.im.width + x]}"
             self.sample.emit(
                 f"x {x:>4}   y {y:>4}      #{bytes(pix[:3]).hex().upper()}    α {pix[3]}"
+                + index
             )
 
 

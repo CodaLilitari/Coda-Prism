@@ -56,6 +56,36 @@ def hidden(tool):
     return tool
 
 
+def test_one_mip_copy_is_bound_to_preview(studio, tmp_path):
+    from prism.mip_ui import MipDesk
+
+    studio.mip.setCurrentIndex(1)
+    d = hidden(MipDesk(studio))
+    try:
+        assert (d.before.size, d.mip.value()) == ((8, 8), 1)
+        src = tmp_path / "new.png"
+        Image.new("RGB", (8, 8), "blue").save(src)
+        d.image.setText(str(src))
+        d.preview()
+        wait(lambda: not d.busy)
+        assert d.result and d.canvas.mode == "Wipe" and d.save_button.isEnabled()
+        assert d.result.image(0, 1).getpixel((0, 0))[:3] == (0, 0, 255)
+        original = d.result.to_bytes()
+        Image.new("RGB", (8, 8), "green").save(src)
+        out = tmp_path / "updated.mat"
+        d.save_to(str(out))
+        assert out.read_bytes() == original
+        assert d.last["sha256"] == digest(original)
+        assert studio.output.to_bytes() == (tmp_path / "skin.mat").read_bytes()
+        d.mip.setValue(2)
+        assert not d.result and not d.save_button.isEnabled()
+        d.preview()
+        wait(lambda: not d.busy)
+        assert not d.result and "Size mismatch" in d.info.text()
+    finally:
+        d.close()
+
+
 def test_pack_lookup_uses_original_after_edit(studio, tmp_path):
     select(studio.format, "rgba1555")
     wait(lambda: studio.output)
@@ -85,7 +115,17 @@ def test_pack_lookup_uses_original_after_edit(studio, tmp_path):
         wait(lambda: not d.busy)
         assert d.canvas.mode == "Wipe"
         assert d.picture.getpixel((1, 1))[:3] == (128, 128, 255)
+        report = d.last
+        select(d.channel, "emissive")
+        d.preview()
+        wait(lambda: not d.busy)
+        assert "absent" in d.info.text()
+        assert d.last is report and d.details.isEnabled()
+        assert d.picture is None and d.canvas.im is None
         select(d.channel, "lit")
+        d.preview()
+        wait(lambda: not d.busy)
+        assert d.picture and "absent" not in d.info.text()
         d.inspect()
         wait(lambda: not d.busy)
         assert d.last["ok"] and d.last["matches"][0]["match"] == "signature"
@@ -152,6 +192,89 @@ def test_library_to_sparse_overlay(studio, tmp_path):
         r.close()
 
 
+def test_palette_choice_history_thumbnails_and_navigation(studio, tmp_path):
+    from prism.archives import write_archive
+    from prism.browser_ui import _small
+    from prism.core import palette_for
+    from prism.gui import USER
+
+    pal1 = codec.Palette(tuple((i, i, i) for i in range(256)), bytes(range(256)) * 64)
+    pal2 = codec.Palette(
+        tuple((255, 0, 255) for i in range(256)), bytes(range(256)) * 64
+    )
+    mat = codec.build_mat(
+        [Image.new("RGB", (16, 8), (42, 42, 42))], "indexed", palette=pal1
+    )
+    archive = tmp_path / "level.gob"
+    write_archive(
+        archive,
+        {
+            "misc/cmp/dflt.cmp": pal2.to_bytes(),
+            "misc/cmp/01test.cmp": pal1.to_bytes(),
+            "mat/01door.mat": mat.to_bytes(),
+            "mat/01tile.mat": mat.to_bytes(),
+            "mat/embedded.mat": codec.build_mat(
+                [mat.image(0, palette=pal1)], "indexed", palette=pal1, embedded=True
+            ).to_bytes(),
+        },
+    )
+    studio.open_paths([str(archive)])
+    wait(lambda: studio.pal_ref.endswith("01test.cmp") and not studio.browser.guessing)
+    assert (
+        studio.pal.colors == palette_for(str(archive) + "::misc/cmp/01test.cmp").colors
+    )
+    studio.light.setValue(24)
+    studio.canvas.fit(2.5)
+    studio.choose(studio.files.item(1))
+    assert studio.light.value() == 24 and studio.canvas.zoom == 2.5
+    studio.palettes.setCurrentIndex(
+        studio.palettes.findData(str(archive) + "::misc/cmp/dflt.cmp")
+    )
+    studio.choose_palette()
+    assert not studio.auto_cmp.isChecked()
+    studio.choose(studio.files.item(2))
+    assert studio.pal is None and studio.original.palette.colors == pal1.colors
+    studio.choose(studio.files.item(0))
+    assert studio.pal_ref.endswith("dflt.cmp")
+    studio.visible_icons()
+    wait(lambda: studio.files.item(1).data(USER + 1) == studio.pal_ref)
+    thumb = studio.files.item(1).icon().pixmap(36, 36).toImage()
+    assert not thumb.isNull() and thumb.pixelColor(thumb.rect().center()).red() == 255
+    assert studio.canvas.indices == mat.textures[0].levels[0]
+    from prism.palette_ui import PaletteDesk
+
+    d = hidden(PaletteDesk(studio))
+    try:
+        wait(lambda: not d.busy)
+        assert d.selected()[0]["name"] == "01test.cmp"
+        d.table.selectAll()
+        assert d.make.isEnabled()
+        fit = tmp_path / "fitted"
+        d.strict.setChecked(False)
+        d.fit_to(str(fit))
+        wait(lambda: not d.busy)
+        assert len(d.last["scenes"]) == 2, d.info.text()
+        assert (fit / "01door.mat").exists()
+        d.table.selectRow(0)
+        d.apply()
+        assert studio.pal_ref.endswith("01test.cmp")
+    finally:
+        d.close()
+    settings = studio.preferences
+    assert settings.recent("archives")[0] == str(archive)
+    settings.record(str(tmp_path))
+    settings.populate()
+    assert len(settings.recent("folders")) == 1
+    settings.remember.setChecked(False)
+    settings.record(str(archive))
+    assert not settings.recent("folders") and not settings.recent("archives")
+    big = codec.build_mat(
+        [Image.new("RGBA", (2048, 512), (255, 0, 0, 255))], "rgba5551"
+    )
+    small = _small(big.to_bytes(), "x.mat", None)
+    assert small.size == (64, 16) and small.getpixel((0, 0)) == (255, 0, 0, 255)
+
+
 def test_mask_and_reviewed_repairs(studio, tmp_path):
     from prism.material_ui import MaskDesk, RepairDesk
 
@@ -172,6 +295,7 @@ def test_mask_and_reviewed_repairs(studio, tmp_path):
         assert not m.write.isEnabled()
     finally:
         m.close()
+
     r = hidden(RepairDesk(studio))
     try:
         mat = tmp_path / "skin.mat"

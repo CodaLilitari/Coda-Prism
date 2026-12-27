@@ -125,7 +125,6 @@ class PackDesk(Workbench):
         )
         self.canvas = Canvas()
         im = self.base.image(0, palette=self.colors, light=None)
-        self.canvas.show_image(im, im, "Output", "RGBA", False)
         col.addWidget(self.canvas, 1)
         self.light = QSlider(Qt.Orientation.Horizontal)
         self.light.setRange(0, 200)
@@ -139,15 +138,17 @@ class PackDesk(Workbench):
                 button("Fit", self.canvas.fit, "text"),
             )
         )
-        self.proof = note(
-            "Original base • Build a preview or check an existing pack for a light study."
-        )
+        self.proof = note("")
         self.match = note("", "good")
         col.addWidget(self.proof)
         col.addWidget(self.match)
         self.body.addLayout(row((self.tabs, 5), (view, 6), spacing=12), 1)
         self.target.currentIndexChanged.connect(self.loader_changed)
         self.loader_changed()
+        self.canvas.show_image(im, im, "Output", "RGBA", False)
+        self.proof.setText(
+            "Original base • Build a preview or check an existing pack for a light study."
+        )
         for signal in (
             self.light.valueChanged,
             self.entry.valueChanged,
@@ -293,6 +294,7 @@ class PackDesk(Workbench):
         self.map_cels = {}
         self.picture = None
         self.match.clear()
+        self.canvas.clear_image()
         self.proof.setText("Check or preview the pack again to refresh the lookup.")
 
     def loader_changed(self):
@@ -428,11 +430,12 @@ class PackDesk(Workbench):
             f"{hits} / {len(matches)} cels matched   ·   {audit['maps']} maps   ·   {audit['signatures']} signatures"
         )
         msgs = list(dict.fromkeys(result["warnings"] + audit["warnings"]))
-        self.message(
+        self.pack_status = (
             ("Preview ready" if preview else str(source))
             + ("  ·  " + msgs[0] if msgs else ""),
             bool(msgs),
         )
+        self.message(*self.pack_status)
         if len(audit["packs"]) != 1:
             self.proof.setText("Choose one pack for the light study.")
             self.root_path = None
@@ -462,8 +465,6 @@ class PackDesk(Workbench):
         m = self.map_cels.get(n)
         show_wipe = self.wipe.isChecked() and m
         base, pal = self.base, self.colors
-        status = self.info.text()
-        last = self.last
 
         def work():
             im = jkgm.preview_image(source, n, light, key)
@@ -475,7 +476,6 @@ class PackDesk(Workbench):
             return im, original
 
         def receive(result):
-            self.last = last
             self.picture, orig = result
             self.canvas.show_image(
                 orig, self.picture, "Wipe" if show_wipe else "Output", "RGBA", False
@@ -488,10 +488,12 @@ class PackDesk(Workbench):
             self.proof.setText(
                 f"{self.picture.width} × {self.picture.height}  ·  {match}  ·  2D study"
             )
-            self.message(status)
+            self.message(*self.pack_status)
 
         self.picture = None
-        self.submit("Rendering the selected map…", work, receive)
+        self.canvas.clear_image()
+        self.proof.setText(f"Entry {n}  ·  {self.channel.currentText()}")
+        self.submit("Rendering the selected map…", work, receive, keep_report=True)
 
     def save(self):
         if not self.picture:

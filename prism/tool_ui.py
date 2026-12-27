@@ -153,12 +153,13 @@ class Workbench(QDialog):
         self.info.setText(text)
         self.info.setToolTip(text)
 
-    def submit(self, text, work, callback):
+    def submit(self, text, work, callback, *, keep_report=False):
         if self.busy:
             return
         self.message(text)
         self.busy = True
-        self.last = None
+        if not keep_report:
+            self.last = None
         self.details.setEnabled(False)
         self.close_button.setEnabled(False)
         self.content.setEnabled(False)
@@ -175,6 +176,7 @@ class Workbench(QDialog):
         self.bar.hide()
         ok, value = reply
         if not ok:
+            self.details.setEnabled(self.last is not None)
             self.message(value, True)
             return
         try:

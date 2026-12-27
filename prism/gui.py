@@ -45,6 +45,7 @@ from PySide6.QtWidgets import (
 
 from . import archives, codec
 from . import operations as ops
+from .browser_ui import Browser, Preferences
 from .core import (
     ARCHIVES,
     IMAGE_EXT,
@@ -64,7 +65,9 @@ from .emission import lit_mask
 from .library_ui import LibraryDesk, RebuildDesk
 from .lightdesk import LightDesk
 from .material_ui import MaskDesk, RepairDesk
+from .mip_ui import MipDesk
 from .pack_ui import PackDesk
+from .palette_ui import PaletteDesk
 from .recipes import read_recipe, stem
 from .specimens import STUDIES, specimen
 from .tool_ui import captured_palette
@@ -173,6 +176,9 @@ class Studio(QMainWindow):
         self.edited = False
         self.changed = False
         self.original = self.output = self.pal = self.pal_ref = self.ref = None
+        self.parked_palette = None
+        self.candidates = []
+        self.browser = Browser(self)
         self.collection = []
         self.library_path = None
         self.images = []
@@ -223,6 +229,7 @@ class Studio(QMainWindow):
         )
         self.tools = button("Tools", lambda: None)
         self.menu = QMenu(self)
+        self.preferences = Preferences(self, self.menu)
         stock = self.menu.addMenu("Libraries and projects")
         for title, fn in [
             ("Open folder…", self.folder),
@@ -239,7 +246,9 @@ class Studio(QMainWindow):
             stock.addAction(title, fn)
         cmp_menu = self.menu.addMenu("Colormaps")
         for title, fn in [
+            ("Compare and fit scene CMPs…", lambda: self.workbench(PaletteDesk)),
             ("Inspect light and blend tables…", self.light_desk),
+            ("Export lit palette…", self.export_palette),
             ("Audit fills and luminous texels…", lambda: self.index_action("audit")),
             ("Edit cel fills as a copy…", lambda: self.index_action("fill")),
             ("Remap to another CMP…", lambda: self.index_action("remap")),
@@ -259,6 +268,7 @@ class Studio(QMainWindow):
             ("Import from clipboard", self.paste),
             ("Copy preview", self.copy),
             ("Replace selected cel…", self.replace_cel),
+            ("Export or replace a stored mip…", lambda: self.workbench(MipDesk)),
             (
                 "Mirror selected cel",
                 lambda: self.transform(Image.Transpose.FLIP_LEFT_RIGHT),
@@ -369,8 +379,15 @@ class Studio(QMainWindow):
                 "Load CMP, JASC-PAL or a palette inside a GOB",
             ),
         )
+        self.auto_cmp = QCheckBox("Suggest scene CMP")
+        self.auto_cmp.setToolTip(
+            "Estimate a colormap when browsing an indexed library. A manual selection turns this off."
+        )
+        self.auto_cmp.setChecked(self.preferences.automatic)
+        self.auto_cmp.toggled.connect(self.automatic_changed)
+        lay.addWidget(self.auto_cmp)
         self.palettes = combo([("No CMP selected", None)])
-        self.palettes.currentIndexChanged.connect(self.choose_palette)
+        self.palettes.activated.connect(self.choose_palette)
         lay.addWidget(self.palettes)
         self.swatches = Swatches()
         self.swatches.select.connect(self.select_key)
@@ -398,45 +415,36 @@ class Studio(QMainWindow):
         )
 
     def visible_icons(self):
-        # Inspect only rows currently on screen. Keep user folder images lazy.
-        if not self.library_path or not self.library_path.lower().endswith(ARCHIVES):
+        if not self.library_path or not (
+            self.library_path.lower().endswith(ARCHIVES)
+            or Path(self.library_path).is_dir()
+        ):
             return
         viewport = self.files.viewport()
         visible = {
             self.files.indexAt(viewport.rect().topLeft() + QPoint(8, y)).row()
             for y in range(6, viewport.height(), 16)
         }
-        rows = [self.files.item(i) for i in sorted(visible) if i >= 0]
-        todo = [it for it in rows if it.data(USER + 1) != self.pal_ref_or_default()]
-        if not todo:
-            return
-        try:
-            with archives.open_archive(self.library_path) as lib:
-                for it in todo[:6]:
-                    it.setData(USER + 1, self.pal_ref_or_default())
-                    try:
-                        doc = codec.read_mat(lib.read(it.data(USER).split("::", 1)[1]))
-                        c = doc.cels[0]
-                        mip = 0
-                        if c.texture is not None:
-                            tex = doc.textures[c.texture]
-                            while mip + 1 < len(tex.levels) and max(tex.size(mip)) > 96:
-                                mip += 1
-                            if max(tex.size(mip)) > 1024:
-                                continue
-                        it.setIcon(
-                            thumbnail(
-                                doc.image(0, mip, doc.palette or self.pal, light=None)
-                            )
-                        )
-                    except (OSError, ValueError, IndexError) as e:
-                        it.setToolTip(it.data(USER) + "\n" + str(e))
-            self.icon_timer.start(55)
-        except (OSError, ValueError) as e:
-            self.status.setText(str(e))
+        todo = []
+        for i in sorted(visible):
+            item = self.files.item(i)
+            if i < 0 or not item or item.data(USER + 1) == self.pal_ref_or_default():
+                continue
+            ref = item.data(USER)
+            if ref.lower().endswith((".mat", ".bm")):
+                todo.append((i, ref))
+        if todo:
+            self.browser.load(self.library_path, todo[:8])
+
+    def automatic_changed(self, enabled):
+        self.preferences.settings.setValue("automatic", enabled)
+        if enabled:
+            self.browser.guess()
 
     def pal_ref_or_default(self):
-        return self.pal_ref or "grayscale"
+        return (
+            self.parked_palette[0] if self.parked_palette else self.pal_ref
+        ) or "grayscale"
 
     def center(self, panels):
         panel, lay = box(True, margin=16, spacing=10)
@@ -681,7 +689,9 @@ class Studio(QMainWindow):
         try:
             path = str(paths[0])
             if path.lower().endswith(PALETTES):
-                return self.load_palette(path)
+                self.load_palette(path)
+                self.auto_cmp.setChecked(False)
+                return
             if not self.allow_change():
                 return
             if Path(path).is_dir():
@@ -706,7 +716,7 @@ class Studio(QMainWindow):
                             if s.lower().endswith((".pal", ".cmp"))
                         )
                         break
-            previous_palette = (self.pal_ref, self.pal)
+            previous_palette = (self.pal_ref, self.pal, self.parked_palette)
             if materials and path.lower().endswith(ARCHIVES) and not palette_refs:
                 self.load_palette(None, repaint=False)
             if palette_refs:
@@ -727,6 +737,11 @@ class Studio(QMainWindow):
                 )
             if materials:
                 try:
+                    self.candidates = (
+                        palette_refs
+                        if Path(path).is_dir() or path.lower().endswith(ARCHIVES)
+                        else []
+                    )
                     self.set_collection(
                         path,
                         materials,
@@ -734,8 +749,9 @@ class Studio(QMainWindow):
                         if Path(path).is_dir() or path.lower().endswith(ARCHIVES)
                         else "Opened files",
                     )
+                    self.preferences.record(path)
                 except Exception:
-                    self.pal_ref, self.pal = previous_palette
+                    self.pal_ref, self.pal, self.parked_palette = previous_palette
                     self.palettes.blockSignals(True)
                     self.palettes.setCurrentIndex(
                         max(0, self.palettes.findData(self.pal_ref))
@@ -770,21 +786,28 @@ class Studio(QMainWindow):
         try:
             mat = None
             meta = {}
+            active = self.parked_palette or (self.pal_ref, self.pal)
             if isinstance(ref, int):
                 frames = list(specimen(ref))
             elif ref.lower().endswith((".mat", ".bm", ".mtm", ".mat16s")):
                 if ref.lower().endswith(".bm"):
                     mat, meta = read_bm(archives.read_bytes(ref))
                 elif ref.lower().endswith((".mtm", ".mat16s")):
-                    mat, _, _ = read_recipe(ref, self.pal)
+                    mat, _, _ = read_recipe(ref, active[1])
                 else:
                     mat = codec.read_mat(archives.read_bytes(ref))
-                frames = decode_all(mat, None if mat.palette else self.pal)
-                if mat.palette:
-                    self.load_palette(None, repaint=False)
+                frames = decode_all(mat, None if mat.palette else active[1])
             else:
-                frames = images_from(ref, self.pal)
+                frames = images_from(ref, active[1])
+            if mat and mat.palette and active[1]:
+                # Hide the external CMP for this cel set. Keep its captured colors
+                # when navigating back to another material in the same collection.
+                self.bind_palette(None, None, repaint=False)
+                self.parked_palette = active
+            elif self.parked_palette:
+                self.bind_palette(*active, repaint=False)
             self.load(ref, item.text(), frames, mat)
+            self.browser.guess()
             if meta.get("fps"):
                 self.fps.setValue(meta["fps"])
             item.setIcon(thumbnail(frames[0]))
@@ -807,10 +830,12 @@ class Studio(QMainWindow):
         self.setWindowTitle(title + "   /   Coda Prism")
         self.original = mat
         self.original_images = frames
-        self.canvas.fit()
-        self.reset()
+        self.canvas.fit(
+            self.canvas.zoom if self.preferences.keep_zoom.isChecked() else 0
+        )
+        self.reset(loading=True)
 
-    def reset(self):
+    def reset(self, loading=False):
         self.busy = True
         self.edited = self.changed = False
         self.history = []
@@ -822,7 +847,8 @@ class Studio(QMainWindow):
         self.threshold.setValue(128)
         self.key.setValue(0)
         self.levels.setCurrentIndex(0)
-        self.light.setValue(63)
+        if not loading or not self.preferences.keep_light.isChecked():
+            self.light.setValue(63)
         self.resize_mode.setCurrentIndex(0)
         self.mip.setCurrentIndex(0)
         self.mode.setCurrentIndex(0)
@@ -1053,12 +1079,20 @@ class Studio(QMainWindow):
         src = self.prepared[n]
         if out.size != src.size:
             src = src.resize(out.size, Image.Resampling.BOX)
+        indices = None
+        if self.output.bpp == 8:
+            indices = (
+                self.output.textures[binding].levels[m]
+                if binding is not None
+                else bytes([self.output.cels[n].color]) * (out.width * out.height)
+            )
         self.canvas.show_image(
             src,
             out,
             self.mode.currentText(),
             self.channel.currentText(),
             self.tile.isChecked(),
+            indices,
         )
         self.detail.setText(
             f"{out.width} × {out.height}   /   {self.output.format.upper()}   /   {self.mip.count()} LV"
@@ -1183,8 +1217,31 @@ class Studio(QMainWindow):
                 )
             else:
                 self.load_palette(path)
+            self.auto_cmp.setChecked(False)
         except Exception as exc:
             self.fail(exc)
+
+    def export_palette(self):
+        pal = self.pal or (self.output and self.output.palette)
+        if not pal:
+            return self.fail("Select a colormap first.")
+        dest = QFileDialog.getSaveFileName(
+            self,
+            "Export palette at the current light level",
+            "palette",
+            "Swatches (*.png);;Photoshop (*.act);;JASC (*.pal);;GIMP (*.gpl);;VGA (*.vga)",
+        )[0]
+        if dest:
+            try:
+                with tempfile.TemporaryDirectory() as tmp:
+                    data = ops.palette(
+                        captured_palette(tmp, pal),
+                        dest,
+                        self.light.value() if self.light.isEnabled() else 63,
+                    )
+                    self.status.setText("Exported  ·  " + data["output"])
+            except (ValueError, OSError) as exc:
+                self.fail(exc)
 
     def add_palette(self, path):
         if path and self.palettes.findData(path) < 0:
@@ -1199,6 +1256,7 @@ class Studio(QMainWindow):
         if not self.busy:
             try:
                 self.load_palette(self.palettes.currentData())
+                self.auto_cmp.setChecked(False)
             except Exception as e:
                 self.fail(e)
                 self.palettes.blockSignals(True)
@@ -1206,7 +1264,10 @@ class Studio(QMainWindow):
                 self.palettes.blockSignals(False)
 
     def load_palette(self, ref, repaint=True):
-        pal = palette_for(ref)
+        self.bind_palette(ref, palette_for(ref), repaint)
+
+    def bind_palette(self, ref, pal, repaint):
+        self.parked_palette = None
         self.pal_ref = ref
         self.pal = pal
         self.add_palette(ref)
@@ -1627,6 +1688,10 @@ class Studio(QMainWindow):
         self.debounce.stop()
         self.pool.clear()
         self.pool.waitForDone()
+        self.icon_timer.stop()
+        self.library_timer.stop()
+        self.timer.stop()
+        self.browser.close()
         e.accept()
 
 

@@ -432,6 +432,10 @@ def suggest_palette(
     if not 1 <= limit <= 64:
         raise ValueError("Choose 1 to 64 suggestions")
     mat = _material(source, archives.read_bytes(source))
+    return rank_palettes(mat, source, candidates, cel, limit, output)
+
+
+def rank_palettes(mat, source, candidates, cel, limit, output):
     if mat.bpp != 8 or not 0 <= cel < len(mat.cels) or mat.cels[cel].texture is None:
         raise ValueError("Choose an indexed texture cel")
     tex = mat.textures[mat.cels[cel].texture]

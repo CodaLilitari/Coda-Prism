@@ -39,6 +39,8 @@ from .jkgm import (
     overrides,
 )
 from .library import export_library, find, rebuild_library, suggest_palette
+from .multicmp import fit_palettes
+from .planes import encode_level, export_mip, replace_mip
 from .recipes import compile_recipe, recipe
 from .repair import repair
 from .updates import update_status
@@ -469,47 +471,7 @@ def _rebuild_data(source):
             data = archives.read_bytes(root / name)
             if digest(data) == entry["sha256"]:
                 continue
-            if mat.version != 50:
-                raise ValueError(
-                    "Convert legacy material to version 50 before editing."
-                )
-            with Image.open(io.BytesIO(data)) as im:
-                if im.size != tex.size(m):
-                    raise ValueError(f"Size mismatch in {name}")
-                if im.mode == "P" and mat.bpp == 8:
-                    # A PNG optimizer may reorder PLTE or tRNS without changing the picture.
-                    raw_indices = im.tobytes()
-                    bound = Image.frombytes("P", im.size, raw_indices)
-                    bound.putpalette(
-                        pal.rgb_bytes()
-                        if pal
-                        else bytes(n for n in range(256) for _ in range(3))
-                    )
-                    if tex.transparent:
-                        bound.info["transparency"] = tex.key
-                    if im.convert("RGBA").tobytes() != bound.convert("RGBA").tobytes():
-                        raise ValueError(
-                            f"{name} uses a different palette or transparency. Preserve the PNG color table or convert the edit to RGBA and supply the original CMP during unpack."
-                        )
-                    levels[m] = raw_indices
-                else:
-                    if (
-                        mat.format not in codec.FORMATS
-                        or mat.bpp != 8
-                        and codec._channels(mat.color_info)
-                        != codec._channels(codec._FORMATS[mat.format])
-                    ):
-                        raise ValueError(
-                            "Custom layout. Use convert to bake a fresh MAT."
-                        )
-                    edited = codec.build_mat(
-                        [im.convert("RGBA")],
-                        mat.format,
-                        palette=pal,
-                        transparent=tex.transparent,
-                        key=tex.key if tex.transparent else 0,
-                    )
-                    levels[m] = edited.textures[0].levels[0]
+            levels[m] = encode_level(mat, tex, m, data, pal, name)
             changed.append(name)
         textures[t] = replace(tex, levels=tuple(levels))
     data = replace(mat, textures=tuple(textures)).to_bytes() if changed else raw
@@ -681,10 +643,13 @@ COMMANDS = {
         split_glow,
         batch,
         unpack,
+        export_mip,
+        replace_mip,
         rebuild,
         make_palette,
         ramp,
         remap,
+        fit_palettes,
         fill,
         tint,
         light_audit,
