@@ -59,8 +59,10 @@ from .core import (
     png,
     save_bytes,
 )
+from .darkforces import PALETTES, read_bm
 from .emission import lit_mask
 from .lightdesk import LightDesk
+from .recipes import read_recipe
 from .specimens import STUDIES, specimen
 from .updater_ui import UpdatePanel
 from .widgets import THEME, Canvas, Swatches, button, combo, label, mark, pixmap
@@ -69,7 +71,10 @@ H = Qt.Orientation.Horizontal
 USER = Qt.ItemDataRole.UserRole
 FILTER = (
     "Materials and images ("
-    + " ".join("*" + s for s in (".mat", ".cmp", ".pal") + IMAGE_EXT + ARCHIVES)
+    + " ".join(
+        "*" + s
+        for s in (".mat", ".bm", ".mat16s", ".mtm") + PALETTES + IMAGE_EXT + ARCHIVES
+    )
     + ");;All files (*)"
 )
 PICTURES = "Images (" + " ".join("*" + s for s in IMAGE_EXT) + ")"
@@ -80,7 +85,8 @@ TITLES = {
     "rgba4444": "ARGB 4444",
     "rgb555": "RGB 555",
     "rgb24": "RGB 24",
-    "rgba32": "RGBA 32",
+    "rgba32": "ARGB 8888",
+    "rgba32low": "RGBA 8888 · low alpha",
     "abgr4444": "ABGR 4444",
     "rgba5551": "RGBA 5551 · low alpha",
     "rgba4444low": "RGBA 4444 · low alpha",
@@ -394,7 +400,8 @@ class Studio(QMainWindow):
         panels.addWidget(panel, 1)
         self.title = label("", "file")
         self.subtitle = label("", "mono")
-        row(lay, self.title, None, self.subtitle)
+        self.title.setMinimumWidth(100)
+        row(lay, (self.title, 1), self.subtitle)
         self.canvas = Canvas()
         self.mode = combo(["Output", "Source", "Wipe", "Difference"])
         self.mode.setToolTip("Difference magnifies errors 8× including alpha")
@@ -421,10 +428,12 @@ class Studio(QMainWindow):
         )
         lay.addWidget(self.canvas, 1)
         self.detail = label("", "mono")
+        self.detail.setMinimumWidth(160)
         self.delta = label("", "mono")
-        row(lay, self.detail, None, self.delta)
+        row(lay, (self.detail, 1), self.delta)
         rule(lay)
         self.frame_title = label("CELS", "section")
+        self.frame_title.setMinimumWidth(42)
         self.play = button("▶  Play", self.toggle)
         self.fps = QSpinBox()
         self.fps.setRange(1, 60)
@@ -628,7 +637,7 @@ class Studio(QMainWindow):
     def open_paths(self, paths):
         try:
             path = str(paths[0])
-            if path.lower().endswith((".cmp", ".pal")):
+            if path.lower().endswith(PALETTES):
                 return self.load_palette(path)
             if not self.allow_change():
                 return
@@ -638,8 +647,22 @@ class Studio(QMainWindow):
                 names = [path + "::" + s for s in archives.list_members(path)]
             else:
                 names = [str(p) for p in paths]
-            palette_refs = [s for s in names if s.lower().endswith((".cmp", ".pal"))]
-            materials = [s for s in names if s.lower().endswith((".mat",) + IMAGE_EXT)]
+            palette_refs = [s for s in names if s.lower().endswith(PALETTES)]
+            materials = [
+                s
+                for s in names
+                if s.lower().endswith((".mat", ".bm", ".mtm", ".mat16s") + IMAGE_EXT)
+            ]
+            if any(n.lower().endswith(".bm") for n in materials):
+                for external in ("DARK.GOB", "dark.gob"):
+                    base = Path(path.split("::")[0]).with_name(external)
+                    if base.is_file() and str(base) != path:
+                        palette_refs.extend(
+                            str(base) + "::" + s
+                            for s in archives.list_members(base)
+                            if s.lower().endswith((".pal", ".cmp"))
+                        )
+                        break
             previous_palette = (self.pal_ref, self.pal)
             if materials and path.lower().endswith(ARCHIVES) and not palette_refs:
                 self.load_palette(None, repaint=False)
@@ -651,7 +674,9 @@ class Studio(QMainWindow):
                         (
                             r
                             for r in palette_refs
-                            if r.lower().endswith(("dflt.cmp", "textures.cmp"))
+                            if r.lower().endswith(
+                                ("dflt.cmp", "textures.cmp", "secbase.pal")
+                            )
                         ),
                         palette_refs[0],
                     ),
@@ -701,16 +726,24 @@ class Studio(QMainWindow):
             return
         try:
             mat = None
+            meta = {}
             if isinstance(ref, int):
                 frames = list(specimen(ref))
-            elif ref.lower().endswith(".mat"):
-                mat = codec.read_mat(archives.read_bytes(ref))
+            elif ref.lower().endswith((".mat", ".bm", ".mtm", ".mat16s")):
+                if ref.lower().endswith(".bm"):
+                    mat, meta = read_bm(archives.read_bytes(ref))
+                elif ref.lower().endswith((".mtm", ".mat16s")):
+                    mat, _, _ = read_recipe(ref, self.pal)
+                else:
+                    mat = codec.read_mat(archives.read_bytes(ref))
                 frames = decode_all(mat, None if mat.palette else self.pal)
                 if mat.palette:
                     self.load_palette(None, repaint=False)
             else:
                 frames = images_from(ref, self.pal)
             self.load(ref, item.text(), frames, mat)
+            if meta.get("fps"):
+                self.fps.setValue(meta["fps"])
             item.setIcon(thumbnail(frames[0]))
         except Exception as exc:
             self.files.blockSignals(True)
@@ -997,7 +1030,7 @@ class Studio(QMainWindow):
             self.frames.addItem(QListWidgetItem(thumbnail(im), f"{i + 1:02}"))
         self.frames.setCurrentRow(min(n, len(self.images) - 1))
         self.frames.blockSignals(False)
-        self.frame_title.setText(f"CELS   /   {len(self.images):02}")
+        self.frame_title.setText(f"CELS  {len(self.images):02}")
         self.play.setEnabled(len(self.images) > 1)
 
     def toggle(self):
@@ -1080,17 +1113,22 @@ class Studio(QMainWindow):
 
     def pick_palette(self):
         path = QFileDialog.getOpenFileName(
-            self, "Choose colormap", "", "Palettes (*.cmp *.pal *.gob *.goo *.lab)"
+            self,
+            "Choose colormap",
+            "",
+            "Palettes (*.cmp *.pal *.gpl *.vga *.act *.gob *.goo *.lab)",
         )[0]
         if not path:
             return
         try:
             if path.lower().endswith(ARCHIVES):
                 refs = [
-                    p for p in archives.list_members(path) if p.lower().endswith(".cmp")
+                    p
+                    for p in archives.list_members(path)
+                    if p.lower().endswith(PALETTES)
                 ]
                 if not refs:
-                    raise ValueError("No CMP files in this library.")
+                    raise ValueError("No palettes in this library.")
                 for r in refs:
                     self.add_palette(path + "::" + r)
                 self.load_palette(

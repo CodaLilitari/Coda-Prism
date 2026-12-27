@@ -189,29 +189,26 @@ def png(image):
 def palette_for(source=None):
     if not source:
         return None
-    data = archives.read_bytes(source)
-    if data.startswith(b"JASC-PAL"):
-        lines = data.decode("ascii").splitlines()
-        if lines[1:3] != ["0100", "256"]:
-            raise ValueError("Expected JASC-PAL 0100 with 256 entries")
-        rows = tuple(tuple(map(int, line.split())) for line in lines[3:259])
-        if len(rows) != 256 or any(
-            len(c) != 3 or min(c) < 0 or max(c) > 255 for c in rows
-        ):
-            raise ValueError("Invalid JASC-PAL triplets")
-        return codec.Palette(rows)
-    return codec.read_cmp(data)
+    from .darkforces import exchange_palette
+
+    return exchange_palette(archives.read_bytes(source), source)
 
 
 def images_from(source, palette=None, bmp_alpha=False):
     data = archives.read_bytes(source)
+    from .darkforces import BM, read_bm
+
+    if data[:4] == BM:
+        if palette is None:
+            raise ValueError("Select a Dark Forces PAL before converting the BM.")
+        return decode_all(read_bm(data)[0], palette)
     if data[:4] == b"MAT ":
         mat = codec.read_mat(data)
         if mat.bpp == 8 and not (palette or mat.palette):
             raise ValueError("Select the source CMP before converting an indexed MAT.")
         return decode_all(mat, palette)
-    if data[:2] == b"BM" and bmp_alpha:
-        return [codec.bmp_image(data, use_reserved=True)]
+    if data[:2] == b"BM" and (bmp_alpha or data[28:30] == b"\x10\x00"):
+        return [codec.bmp_image(data, use_reserved=bmp_alpha)]
     with Image.open(io.BytesIO(data)) as im:
         out = []
         for frame in ImageSequence.Iterator(im):

@@ -64,18 +64,26 @@ class _Entry:
 
 def _gob(stream: BinaryIO, size: int) -> Iterator[_Entry]:
     tag, version, directory = struct.unpack("<4sII", _read(stream, 0, 12))
-    if tag != b"GOB " or version != 20:
+    if tag == b"GOB\n":
+        directory = version
+        start = 8
+        record = struct.Struct("<II13s")
+    elif tag == b"GOB " and version == 20:
+        start = 12
+        record = _GOB_ENTRY
+    else:
         raise ArchiveError("Expected a Sith GOB or GOO with version 20")
-    if not 12 <= directory <= size - 4:
+    if not start <= directory <= size - 4:
         raise ArchiveError("GOB directory outside file")
     (count,) = struct.unpack("<I", _read(stream, directory, 4))
-    end = directory + 4 + count * _GOB_ENTRY.size
+    end = directory + 4 + count * record.size
     if count > _MAX_ENTRIES or end > size:
         raise ArchiveError("Invalid GOB directory count")
-    records = _read(stream, directory + 4, count * _GOB_ENTRY.size)
-    for offset, length, field in _GOB_ENTRY.iter_unpack(records):
+    records = _read(stream, directory + 4, count * record.size)
+    for offset, length, field in record.iter_unpack(records):
         if offset + length > size or (
-            length and (offset < 12 or (offset < end and offset + length > directory))
+            length
+            and (offset < start or (offset < end and offset + length > directory))
         ):
             raise ArchiveError("GOB payload overlaps metadata or lies outside the file")
         yield _Entry(_decode_name(field), offset, length)
@@ -216,6 +224,9 @@ class Library:
 
     def __init__(self, stream: BinaryIO, path: Path, level: str | None = None) -> None:
         self._stream = stream
+        self.dark_forces = (
+            path.suffix.lower() == ".gob" and _read(stream, 0, 4) == b"GOB\n"
+        )
         self._levels: dict[str, dict[str, _Entry]] = {}
         self._level: _Entry | None = None
         size = stream.seek(0, os.SEEK_END)
@@ -243,7 +254,12 @@ class Library:
         result = []
         for entry in self._entries.values():
             name = entry.name
-            if all_files or name.lower().endswith((".mat", ".cmp")) or entry.layout:
+            if (
+                all_files
+                or name.lower().endswith((".mat", ".cmp"))
+                or entry.layout
+                or (self.dark_forces and name.lower().endswith((".bm", ".pal")))
+            ):
                 result.append(name)
             if name.lower().endswith(".cnd") and not entry.layout:
                 result.extend(

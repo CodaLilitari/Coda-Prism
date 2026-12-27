@@ -28,11 +28,11 @@ _EXT = struct.Struct("<4I")
 _ONE = 0x3F800000
 
 
-def _layout(bpp, widths, shifts):
+def _layout(bpp, widths, shifts, *, mode=None):
     r, g, b, a = widths
     x, y, z, w = shifts
     return (
-        2 if a else 1,
+        mode if mode is not None else (2 if a else 1),
         bpp,
         r,
         g,
@@ -53,13 +53,14 @@ _FORMATS = {
     "indexed": (0, 8) + (0,) * 12,
     "rgb565": _layout(16, (5, 6, 5, 0), (11, 5, 0, 0)),
     "rgb555": _layout(16, (5, 5, 5, 0), (10, 5, 0, 0)),
-    "rgba1555": _layout(16, (5, 5, 5, 1), (10, 5, 0, 15)),
+    "rgba1555": _layout(16, (5, 5, 5, 1), (10, 5, 0, 15), mode=1),
     "rgba4444": _layout(16, (4, 4, 4, 4), (8, 4, 0, 12)),
     "abgr1555": _layout(16, (5, 5, 5, 1), (0, 5, 10, 15)),
     "abgr4444": _layout(16, (4, 4, 4, 4), (0, 4, 8, 12)),
     "rgba4444low": _layout(16, (4, 4, 4, 4), (12, 8, 4, 0)),
     "rgba5551": _layout(16, (5, 5, 5, 1), (11, 6, 1, 0)),
     "rgb24": _layout(24, (8, 8, 8, 0), (16, 8, 0, 0)),
+    "rgba32low": _layout(32, (8, 8, 8, 8), (24, 16, 8, 0)),
     "rgba32": _layout(32, (8, 8, 8, 8), (16, 8, 0, 24)),
 }
 FORMATS = tuple(_FORMATS)
@@ -224,6 +225,52 @@ def bmp_image(data: Source, use_reserved: bool = False) -> Image.Image:
     raw = _read(data)
     if len(raw) < 26 or raw[:2] != b"BM":
         raise ValueError("Invalid BMP header")
+    if len(raw) >= 54 and struct.unpack_from("<H", raw, 28)[0] == 16:
+        offset, dib, width, height, planes, bits, compression = struct.unpack_from(
+            "<IIiiHHI", raw, 10
+        )
+        rows = abs(height)
+        _dimensions(width, rows)
+        stride = (2 * width + 3) & ~3
+        if (
+            dib < 40
+            or offset < 14 + dib
+            or offset + rows * stride > len(raw)
+            or planes != 1
+        ):
+            raise ValueError("Invalid 16-bit BMP header")
+        info = _FORMATS["rgba1555" if use_reserved else "rgb555"]
+        if compression in (3, 6):
+            if offset < 66:
+                raise ValueError("Missing BMP bit masks")
+            masks = struct.unpack_from("<III", raw, 54)
+            alpha = (
+                struct.unpack_from("<I", raw, 66)[0]
+                if offset >= 70 and (dib >= 56 or compression == 6)
+                else 0
+            )
+            matches = [
+                fmt
+                for fmt in _FORMATS.values()
+                if fmt[1] == 16
+                and tuple(((1 << n) - 1) << s for n, s in _channels(fmt)[:3]) == masks
+            ]
+            matches = [
+                fmt
+                for fmt in matches
+                if not alpha or ((1 << fmt[11]) - 1) << fmt[12] == alpha
+            ]
+            if not matches:
+                raise ValueError("Unsupported 16-bit BMP masks")
+            info = matches[-1 if use_reserved else 0]
+        elif compression != 0:
+            raise ValueError("Unsupported 16-bit BMP compression")
+        grid = np.frombuffer(raw, np.uint8, rows * stride, offset).reshape(
+            rows, stride
+        )[:, : width * 2]
+        return _unpack(
+            (grid[::-1] if height > 0 else grid).tobytes(), (width, rows), info, None
+        )
     if use_reserved and len(raw) >= 54:
         offset, dib, width, height, planes, bits, compression = struct.unpack_from(
             "<IIiiHHI", raw, 10
@@ -703,6 +750,8 @@ class _Quantizer:
 def _pack_pixels(rgba, info, threshold, key, dither):
     h, w = rgba.shape[:2]
     bpp = info[1]
+    if info == _FORMATS["rgba32low"]:
+        return rgba[..., [3, 2, 1, 0]].tobytes()
     if bpp in (24, 32) and key is None:
         return rgba[..., [2, 1, 0, 3][: bpp // 8]].tobytes()
     out = np.empty((h, w, bpp // 8), np.uint8)

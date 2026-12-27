@@ -27,6 +27,7 @@ from .core import (
     png,
     save_bytes,
 )
+from .darkforces import BM, PALETTES, bm_import, read_bm
 from .emission import emissive, glow_mask, lit_mask, split_glow
 from .jkgm import _signature as _signature  # noqa: PLC0414  (0.1 script compatibility)
 from .jkgm import (
@@ -37,6 +38,8 @@ from .jkgm import (
     jkgm_signatures,
     overrides,
 )
+from .library import export_library, find, rebuild_library, suggest_palette
+from .recipes import compile_recipe, recipe
 from .repair import repair
 from .updates import update_status
 from .zone import zone
@@ -51,6 +54,15 @@ def inspect(source: str, profile: str = "jk") -> dict:
     """Inspect a MAT or CMP, validate the selected target and verify lossless reserialization."""
     data = archives.read_bytes(source)
     out = {"source": source, "bytes": len(data), "sha256": digest(data)}
+    if data[:4] == BM:
+        return out | read_bm(data)[1]
+    if data[:4] != b"CMP " and str(source).lower().endswith(PALETTES):
+        p = palette_for(source)
+        return out | {
+            "palette": True,
+            "colors": len(p.colors),
+            "light_table": bool(p.lights),
+        }
     if data[:4] == b"CMP ":
         p = codec.read_cmp(data)
         return (
@@ -177,7 +189,8 @@ def patch_cnd(source: str, output: str, members: dict[str, str]) -> dict:
 
 
 def render(source, palette=None, cel=0, mip=0, light=63, channel="rgba", tile=1):
-    mat = codec.read_mat(archives.read_bytes(source))
+    data = archives.read_bytes(source)
+    mat = read_bm(data)[0] if data[:4] == BM else codec.read_mat(data)
     pal = palette_for(palette)
     if channel == "glow":
         im = glow_mask(mat, cel, pal, mip)
@@ -390,28 +403,8 @@ def batch(sources: list[str], output: str, settings: dict | None = None) -> dict
 def unpack(source: str, output: str, palette: str | None = None) -> dict:
     """Export an editable folder with each texture/mip as PNG plus original bytes and a manifest."""
     raw = archives.read_bytes(source)
-    mat = codec.read_mat(raw)
-    pal = palette_for(palette) or mat.palette
-    info = {"schema": 1, "sha256": digest(raw), "material": mat.info(), "levels": []}
     with new_directory(output) as dest:
-        (dest / "original.mat").write_bytes(raw)
-        if pal:
-            (dest / "palette.rgb").write_bytes(pal.rgb_bytes())
-            info["palette"] = digest(pal.rgb_bytes())
-        for t, tex in enumerate(mat.textures):
-            # Address physical textures including those referenced by more than one cel.
-            view = replace(mat, cels=(codec.Cel(texture=t),))
-            for m in range(len(tex.levels)):
-                im = (view.indexed_image if mat.bpp == 8 else view.image)(
-                    0, m, pal, light=None
-                )
-                name = f"texture-{t:03}-mip-{m:02}.png"
-                data = png(im)
-                (dest / name).write_bytes(data)
-                info["levels"].append(
-                    {"texture": t, "mip": m, "file": name, "sha256": digest(data)}
-                )
-        (dest / "prism.json").write_bytes(json_bytes(info))
+        info = _workspace(raw, dest, palette_for(palette))
     return {
         "output": output,
         "levels": len(info["levels"]),
@@ -419,8 +412,38 @@ def unpack(source: str, output: str, palette: str | None = None) -> dict:
     }
 
 
+def _workspace(raw, dest, palette):
+    mat = codec.read_mat(raw)
+    pal = palette or mat.palette
+    info = {"schema": 1, "sha256": digest(raw), "material": mat.info(), "levels": []}
+    (dest / "original.mat").write_bytes(raw)
+    if pal:
+        (dest / "palette.rgb").write_bytes(pal.rgb_bytes())
+        info["palette"] = digest(pal.rgb_bytes())
+    for t, tex in enumerate(mat.textures):
+        # Address physical textures including those referenced by more than one cel.
+        view = replace(mat, cels=(codec.Cel(texture=t),))
+        for m in range(len(tex.levels)):
+            im = (view.indexed_image if mat.bpp == 8 else view.image)(
+                0, m, pal, light=None
+            )
+            name = f"texture-{t:03}-mip-{m:02}.png"
+            data = png(im)
+            (dest / name).write_bytes(data)
+            info["levels"].append(
+                {"texture": t, "mip": m, "file": name, "sha256": digest(data)}
+            )
+    (dest / "prism.json").write_bytes(json_bytes(info))
+    return info
+
+
 def rebuild(source: str, output: str) -> dict:
     """Reassemble an unpacked folder, updating only touched PNG levels, retaining original metadata and shared bindings."""
+    data, changes = _rebuild_data(source)
+    return save_bytes(output, data) | changes
+
+
+def _rebuild_data(source):
     root = Path(source)
     manifest = json.loads((root / "prism.json").read_text("utf-8"))
     raw = archives.read_bytes(root / "original.mat")
@@ -473,10 +496,8 @@ def rebuild(source: str, output: str) -> dict:
                     if (
                         mat.format not in codec.FORMATS
                         or mat.bpp != 8
-                        and mat.color_info
-                        != codec.build_mat(
-                            [Image.new("RGBA", (1, 1))], mat.format, palette=pal
-                        ).color_info
+                        and codec._channels(mat.color_info)
+                        != codec._channels(codec._FORMATS[mat.format])
                     ):
                         raise ValueError(
                             "Custom layout. Use convert to bake a fresh MAT."
@@ -493,7 +514,7 @@ def rebuild(source: str, output: str) -> dict:
         textures[t] = replace(tex, levels=tuple(levels))
     data = replace(mat, textures=tuple(textures)).to_bytes() if changed else raw
     codec.read_mat(data)
-    return save_bytes(output, data) | {"edited": changed, "byte_exact": raw == data}
+    return data, {"edited": changed, "byte_exact": raw == data}
 
 
 def make_palette(source: str, output: str, glow: int = 0) -> dict:
@@ -605,7 +626,7 @@ def proof(
 
 
 def palette(source: str, output: str, light: int = 63, scale: int = 16) -> dict:
-    """Export a CMP as a lit swatch PNG or a 256-entry JASC-PAL. Report fixed-light indices."""
+    """Export lit swatches as PNG, JASC-PAL, GPL, ACT or six-bit VGA. Report fixed-light indices."""
     p = palette_for(source)
     if not 1 <= scale <= 128:
         raise ValueError("Choose a swatch size between 1 and 128")
@@ -615,11 +636,22 @@ def palette(source: str, output: str, light: int = 63, scale: int = 16) -> dict:
             "JASC-PAL\r\n0100\r\n256\r\n"
             + "".join(f"{r} {g} {b}\r\n" for r, g, b in colors)
         ).encode("ascii")
+    elif output.lower().endswith(".act"):
+        data = np.asarray(colors, dtype=np.uint8).tobytes()
+    elif output.lower().endswith(".gpl"):
+        data = (
+            "GIMP Palette\nName: Prism\nColumns: 16\n#\n"
+            + "".join(
+                f"{r:3} {g:3} {b:3}\tIndex {i}\n" for i, (r, g, b) in enumerate(colors)
+            )
+        ).encode("ascii")
+    elif output.lower().endswith(".vga"):
+        data = (np.asarray(colors, dtype=np.uint8) >> 2).tobytes()
     elif output.lower().endswith(".png"):
         grid = Image.fromarray(np.array(colors, dtype=np.uint8).reshape(16, 16, 3))
         data = png(grid.resize((16 * scale, 16 * scale), Image.Resampling.NEAREST))
     else:
-        raise ValueError("Choose a .pal or .png destination")
+        raise ValueError("Choose a .pal, .act, .gpl, .vga or .png destination")
     return save_bytes(output, data) | {"light": light, "fullbright": p.fullbright}
 
 
@@ -630,6 +662,10 @@ COMMANDS = {
         update_status,
         inspect,
         browse,
+        find,
+        suggest_palette,
+        export_library,
+        rebuild_library,
         audit,
         extract,
         pack,
@@ -638,6 +674,9 @@ COMMANDS = {
         convert,
         solid,
         normalize_alpha,
+        bm_import,
+        recipe,
+        compile_recipe,
         emissive,
         split_glow,
         batch,
