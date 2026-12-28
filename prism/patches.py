@@ -304,6 +304,20 @@ def _write(stream, out, start, size, changes):
     return actual.hexdigest()
 
 
+def _indy_check(stream, size, sha):
+    """Match the optional OpenJedaii 1.6 opening profile on the verified output."""
+    if not archives._CND_HEADER <= size <= 128 * 1024**2:
+        return None
+    header = _read(stream, 0, archives._CND_HEADER)
+    if (
+        struct.unpack_from("<I", header, 0)[0] != size
+        or header[1220:1231].lower() != b"00_cyn.cnd\0"
+        or struct.unpack_from("<I", header, 1288)[0] != 3
+    ):
+        return None
+    return {"tool": "indy_run", "arguments": {"level_sha256": sha}}
+
+
 def apply_bytes(
     source,
     output,
@@ -391,6 +405,10 @@ def apply_bytes(
                 row["output_sha256"] = core.digest(data)
                 result["verified"] += 1
             result.update(sha256=sha, written=True)
+            if ext == ".cnd":
+                check = _indy_check(out, result["bytes"], sha)
+                if check:
+                    result["openjedaii"] = check
     return result
 
 
@@ -403,7 +421,7 @@ def patch_library(
     dry_run: bool = False,
     expected_plan: str | None = None,
 ) -> dict:
-    """Replace existing MAT/CMP assets in a new GOB, GOO, LAB or CND. Map member names to replacement paths. Use level.cnd::texture.mat for nested edits. Relayout permits new CND dimensions, mip counts or 16-bit formats. Set expected_plan to plan_sha256 from a dry run."""
+    """Replace existing MAT/CMP assets in a new GOB, GOO, LAB or CND. Map member names to replacement paths. Use level.cnd::texture.mat for nested edits. Relayout permits new CND dimensions, mip counts or 16-bit formats. Set expected_plan to plan_sha256 from a dry run. Verified standalone Canyonlands outputs include openjedaii.arguments for indy_run."""
     assets = {}
     size = 0
     if not isinstance(members, dict):

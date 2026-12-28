@@ -235,7 +235,7 @@ def patch_cnd(
     dry_run: bool = False,
     expected_plan: str | None = None,
 ) -> dict:
-    """Create a new Jones CND with named MAT replacements. Relayout permits resizing, mip or format changes while keeping the cel count. Set expected_plan to plan_sha256 from a dry run."""
+    """Create a new Jones CND with named MAT replacements. Relayout permits resizing, mip or format changes while keeping the cel count. Set expected_plan to plan_sha256 from a dry run. Verified Canyonlands outputs include openjedaii.arguments for indy_run."""
     if not source.lower().endswith(".cnd"):
         raise ValueError("Select a loose or archived CND level.")
     return patch_library(

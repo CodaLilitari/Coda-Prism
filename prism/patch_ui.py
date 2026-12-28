@@ -413,7 +413,14 @@ class PatchDesk(Workbench):
         self.review = result["plan_sha256"]
         if result["written"]:
             self.saved = self.queued.copy()
-            self.message(f"{result['verified']} verified   ·   {result['output']}")
+            hint = (
+                "Report → Copy Indy test arguments   ·   "
+                if "openjedaii" in result
+                else ""
+            )
+            self.message(
+                f"{result['verified']} verified   ·   {hint}{result['output']}"
+            )
         else:
             n = sum(bool(r.get("layout_changed")) for r in result["members"].values())
             self.message(

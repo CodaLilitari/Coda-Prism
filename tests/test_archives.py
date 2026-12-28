@@ -1,5 +1,6 @@
 """Independent binary fixtures. No game install or distributable assets required."""
 
+import hashlib
 import struct
 import tempfile
 import unittest
@@ -61,7 +62,9 @@ class ArchiveTests(unittest.TestCase):
 
         from prism import operations as ops
 
-        write_archive(self.gob, {"ndy/world.cnd": level_data()})
+        opening = bytearray(level_data())
+        opening[1220:1231] = b"00_cyn.cnd\0"
+        write_archive(self.gob, {"ndy/world.cnd": bytes(opening)})
         source = f"{self.gob}::ndy/world.cnd"
         folder = self.root / "work"
         report = ops.export_library(str(self.gob), str(folder))
@@ -73,10 +76,14 @@ class ArchiveTests(unittest.TestCase):
         )
         self.assertEqual(result["verified"], 1)
         raw = self.cnd.read_bytes()
+        self.assertEqual(
+            result["openjedaii"]["arguments"],
+            {"level_sha256": hashlib.sha256(raw).hexdigest()},
+        )
         self.assertEqual(len(raw), len(level_data()))
         self.assertTrue(raw.endswith(b"OTHER SECTIONS"))
         self.assertEqual(
-            len([1 for a, b in zip(raw, level_data(), strict=True) if a != b]), 8
+            len([1 for a, b in zip(raw, opening, strict=True) if a != b]), 8
         )
         self.assertEqual(
             read_bytes(f"{self.cnd}::tile.mat"), read_bytes(f"{source}::tile.mat")
@@ -341,6 +348,59 @@ class CopyTests(unittest.TestCase):
         restored = self.root / "back.gob"
         apply_bytes(self.dest, restored, originals, relayout=True)
         self.assertEqual(restored.read_bytes(), before)
+
+    def test_openjedaii_handoff_requires_a_verified_loose_canyonlands(self):
+        from prism.operations import patch_cnd
+        from prism.patches import apply_bytes
+
+        level = bytearray(self.original)
+        level[1220:1231] = b"00_CYN.CND\0"
+        write_archive(self.src, {"ndy/world.cnd": bytes(level)})
+        source = f"{self.src}::ndy/world.cnd"
+        tile = self.root / "tile.mat"
+        tile.write_bytes(self.tile)
+        dest = self.root / "edited.cnd"
+        files = {"tile.mat": str(tile)}
+        plan = patch_cnd(source, str(dest), files, relayout=True, dry_run=True)
+        self.assertNotIn("openjedaii", plan)
+        self.assertFalse(dest.exists())
+        result = patch_cnd(
+            source, str(dest), files, relayout=True, expected_plan=plan["plan_sha256"]
+        )
+        sha = hashlib.sha256(dest.read_bytes()).hexdigest()
+        self.assertEqual(sha, plan["planned_sha256"])
+        self.assertEqual(
+            result["openjedaii"],
+            {"tool": "indy_run", "arguments": {"level_sha256": sha}},
+        )
+        self.assertNotEqual(sha, result["plan_sha256"])
+        self.assertNotEqual(sha, result["members"]["tile.mat"]["pixel_sha256"])
+
+        # Rebuilding a GOB does not yield a directly usable level.
+        nested = apply_bytes(self.src, self.dest, {self.key: self.tile}, relayout=True)
+        self.assertNotIn("openjedaii", nested)
+
+    def test_openjedaii_handoff_checks_the_header_not_the_filename(self):
+        from prism.patches import apply_bytes
+
+        dest = self.root / "00_cyn.cnd"
+        for index, field in enumerate(
+            (b"01_lag.cnd\0", b"00_cyn.cndX", b"00_cyn.cnd\0")
+        ):
+            with self.subTest(field=field):
+                source = self.root / f"source-{index}.cnd"
+                raw = bytearray(self.original)
+                raw[1220:1231] = field
+                if index == 2:
+                    struct.pack_into("<I", raw, 0, len(raw) + 1)
+                source.write_bytes(raw)
+                result = apply_bytes(
+                    source,
+                    dest,
+                    {"tile.mat": read_bytes(f"{source}::tile.mat")},
+                    overwrite=True,
+                )
+                self.assertNotIn("openjedaii", result)
 
     def test_resize_cnd_only(self):
         from prism.operations import patch_cnd

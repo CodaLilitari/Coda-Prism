@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -1594,6 +1595,25 @@ class Studio(QMainWindow):
         text.setReadOnly(True)
         text.setPlainText(json.dumps(data, indent=2, ensure_ascii=False))
         layout.addWidget(text)
+        sha = data.get("sha256") if isinstance(data, dict) else None
+        if (
+            isinstance(sha, str)
+            and re.fullmatch("[a-f0-9]{64}", sha)
+            and data.get("written") is True
+            and data.get("openjedaii")
+            == {"tool": "indy_run", "arguments": {"level_sha256": sha}}
+        ):
+
+            def copy_arguments():
+                QApplication.clipboard().setText(json.dumps({"level_sha256": sha}))
+                copy.setText("Copied Indy test arguments")
+
+            copy = button("Copy Indy test arguments", copy_arguments)
+            copy.setToolTip(
+                "OpenJedaii MCP 1.6+ · Set indy_test_level to this saved file, "
+                "then pass the copied JSON to indy_run. No paths are copied."
+            )
+            layout.addWidget(copy)
         layout.addWidget(button("Done", dialog.accept))
         dialog.resize(670, 520)
         dialog.exec()

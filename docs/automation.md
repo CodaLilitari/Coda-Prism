@@ -59,6 +59,8 @@ For a TOML client see [the opt-in example](../mcp-example.toml). Replace the sam
 
 For [library patches](patching.md), inspect `members` in the dry run. Review `original_sha256`, `input_sha256` and, for CND, `cnd_slots` and `layout_changed`. Set `expected_plan` to the dry run's `plan_sha256` on the next call. A changed plan fails before the destination is published. The write result reports readback and the final archive digest, which should equal `planned_sha256`. This guard is available with `patch_library`, `patch_cnd` and archive-mode `rebuild_library`. Supply `archive` to `prism_rebuild_library` to apply an exported project to a verified copy of its source.
 
+For a [Canyonlands test](patching.md#test-a-canyonlands-material-in-openjedaii), look for `openjedaii` after a successful standalone write. Its `tool` is `indy_run`. Its `arguments.level_sha256` matches the verified CND. Compare that digest with `engine_doctor` in the separately configured OpenJedaii MCP 1.6.0 server. Pass only the arguments to that server. Omit the field for an installed control. A plan hash, a MAT digest and a whole GOB digest each identify something else.
+
 ## Verify a replacement
 
 ~~~powershell

@@ -39,7 +39,7 @@ Windows binaries are unsigned. The Mac app has an ad hoc signature and has not b
 
 ## Choose a target
 
-From RED, [open a review GOB](docs/interop.md#start-with-reds-material-picker) to inspect the material and its palette. Use `jkdf2`, `ijim` or `droidworks` as aliases for `jk`, `indy` or `droid`. For a mission texture, follow the [DroidWorks test from RED to OpenJedaii](docs/droidworks.md#droidworks-mission-textures).
+From RED, [open a review GOB](docs/interop.md#start-with-reds-material-picker) to inspect the material and its palette. Use `jkdf2`, `ijim` or `droidworks` as aliases for `jk`, `indy` or `droid`. For a mission texture, follow the [DroidWorks test from RED to OpenJedaii](docs/droidworks.md#droidworks-mission-textures). On the development branch you can also [test a saved Canyonlands CND](docs/patching.md#test-a-canyonlands-material-in-openjedaii) with OpenJedaii MCP 1.6.0 and Jones3D EX.
 
 On the current branch, `openjedaii` and `openjkdf2-mots-fixes` both select `fork` for JK and MotS. CLI, JSON and MCP reports retain the `fork` identifier. Use `fork` in 0.3.1.
 

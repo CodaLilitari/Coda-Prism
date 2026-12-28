@@ -473,7 +473,10 @@ def rebuild_library(
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
         if level:
-            staged = archives.replace_cnd(level, values, Path(tmp) / "checked.cnd")
+            staged = Path(tmp) / "checked.cnd"
+            patch = apply_bytes(level, staged, values, cnd_only=True)
+            if path.suffix.lower() == ".cnd" and "openjedaii" in patch:
+                result.update(sha256=patch["sha256"], openjedaii=patch["openjedaii"])
         else:
             staged = Path(tmp) / "checked.gob"
             archives.write_archive(staged, values)

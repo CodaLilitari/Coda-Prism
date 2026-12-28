@@ -568,6 +568,9 @@ class RebuildDesk(Workbench):
         self.changes.setText(
             f"{result['byte_exact']:,} byte-exact   ·   {result['selected']:,} selected   ·   {result['verified']:,} verified after writing"
         )
+        if "openjedaii" in result:
+            self.message(f"Report → Copy Indy test arguments   ·   {result['output']}")
+            return
         self.message(
             result.get("output")
             or (

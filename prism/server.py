@@ -31,7 +31,9 @@ def create_server():
         instructions=(
             "Local MAT tools. Use absolute paths. Archive members use path::member. "
             "Inspect first. For indexed textures select the matching CMP. Use convert with "
-            "dry_run first. Writes require new destinations. Profile checks are not game tests."
+            "dry_run first. Writes require new destinations. Profile checks are not game tests. "
+            "For a saved Canyonlands CND, compare openjedaii.arguments.level_sha256 with "
+            "the configured test level before using OpenJedaii indy_run."
         ),
     )
     for name, fn in COMMANDS.items():

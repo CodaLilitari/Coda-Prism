@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+import hashlib
 import os
 import sys
 
@@ -106,7 +107,9 @@ async def drive(root):
         )
         assert request["painted_sha256"] == paint["painted_sha256"]
         disc = root / "example.iso"
-        disc.write_bytes(disc_bytes(b"ROOM.CND", level()))
+        opening = bytearray(level())
+        opening[1220:1231] = b"00_cyn.cnd\0"
+        disc.write_bytes(disc_bytes(b"ROOM.CND", bytes(opening)))
         room = str(disc) + "::RESOURCE/ROOM.CND"
         stats = await call("audit", source=str(disc), profile="indy")
         assert stats["passed"] == 2 and list(stats["cnd_aliases"].values()) == [[0, 2]]
@@ -120,7 +123,10 @@ async def drive(root):
             output=str(restored),
             profile="indy",
         )
-        assert result["verified"] == 2 and restored.read_bytes() == level()
+        assert result["verified"] == 2 and restored.read_bytes() == opening
+        assert result["openjedaii"]["arguments"] == {
+            "level_sha256": hashlib.sha256(opening).hexdigest()
+        }
         changed = await call(
             "patch_cnd",
             source=room,
@@ -129,6 +135,11 @@ async def drive(root):
             relayout=True,
         )
         assert changed["members"]["West_wall.mat"]["cnd_slots"] == [0, 2]
+        final = (root / "changed.cnd").read_bytes()
+        assert changed["openjedaii"] == {
+            "tool": "indy_run",
+            "arguments": {"level_sha256": hashlib.sha256(final).hexdigest()},
+        }
         packed = str(root / "source.gob")
         patched = str(root / "patched.gob")
         await call("pack", output=packed, members={"mat/example.mat": out})

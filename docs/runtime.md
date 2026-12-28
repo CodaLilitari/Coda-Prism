@@ -137,6 +137,38 @@ Prism encoded two solid 256 × 256 images with `mission.cmp` as single-mip index
 
 This isolates a visible material change on one mission. The solid colors cannot measure UV accuracy. A separate checkerboard run also changed the image, with variation between repeated frames. These records describe the tested build and scene. They do not certify the original DroidWorks executable or a full campaign.
 
+## Canyonlands materials
+
+The [OpenJedaii MCP 1.6.0 test](patching.md#test-a-canyonlands-material-in-openjedaii)
+uses a separate [Jones3D EX headless runner](https://github.com/seelenkuchen/Jones3DEX/tree/989d5546cf05f5151c3e00855424035fc039ca18).
+These checks used a private copy of the opening level compiled by Urgon 0.11.0
+after a [RED surface edit](https://github.com/CodaLilitari/RED/blob/f1d64208c5a970ea1db79a886a8ce3d4eb48ce0b/docs/indy.md#evidence-and-limits).
+In sector 72, surface 1 used material slot 111. We kept the visibility data,
+player start and original scripts.
+
+| Copy | Texture in slot 111 | Stored pixels in bytes | CND size in bytes |
+| --- | --- | ---: | ---: |
+| RED export | 256 × 256 RGB565, four levels | 174,080 | 16,019,834 |
+| Prism 0.3.1 Windows CLI | 256 × 256 RGB565, four levels | 174,080 | 16,019,834 |
+| Prism development MCP | 128 × 128 RGBA5551, three levels | 43,008 | 15,888,762 |
+
+Both edits started from the same RED build. A separate byte comparison
+located the material table after the sound bank. The first edit replaced
+each texel in all four mips with cyan (`0x07ff`). The remaining 15,845,754
+bytes matched the source. The second used opaque red (`0xf801`, bit zero
+holds alpha). An independent reconstruction changed the two length fields,
+that slot’s descriptor and its pixels. Both predicted files matched the
+outputs in full, including the untouched bytes after the material buffer.
+
+We passed each file’s SHA-256 to the [packaged OpenJedaii server](https://github.com/CodaLilitari/OpenJedaii/tree/7c5060a4b0b0fbb4e0ccf15abc7681fe65efbcc3).
+The second used the Prism MCP receipt’s `openjedaii.arguments.level_sha256`.
+All six runs observed a read of the selected level. At frame 935, the
+no-input runs ended in sector 72. Holding Up at frames 900–919 ended in
+sector 70 twice for each file. State hashes matched the installed opening
+under the same inputs. The two CD hash warnings and ten opening script
+warnings persisted. This checks file access, input and simulation state.
+The null renderer cannot verify displayed color, transparency or UVs.
+
 ## DroidWorks workshop
 
 A [painted part](droidworks.md) was checked in the actual DroidWorks workshop of [OpenJKDF2-MotS-Fixes 1.3.0](https://github.com/CodaLilitari/OpenJedaii/tree/09813a941623ae73ec92409c42131b658932d504) on Linux with a virtual display and software rendering. The run used `-droidworks` with `DW_AUTO_WORKSHOP=1`, the EG Power Generation Unit and an isolated resource tree. The test targeted `parts/mat/1pwrtso1color.mat`. The part model spells its own name differently, `1pwrts01.3do`.

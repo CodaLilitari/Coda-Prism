@@ -667,6 +667,45 @@ def test_droid_picker_and_export(studio, tmp_path, monkeypatch):
         desk.reject()
 
 
+def test_report_copies_only_verified_indy_arguments(studio, monkeypatch):
+    import json
+    from unittest.mock import Mock
+
+    from PySide6.QtWidgets import QDialog, QPushButton
+
+    clipboard = Mock()
+    monkeypatch.setattr(QApplication, "clipboard", lambda: clipboard)
+    seen = []
+
+    def inspect_dialog(dialog):
+        buttons = [
+            b
+            for b in dialog.findChildren(QPushButton)
+            if b.text() == "Copy Indy test arguments"
+        ]
+        seen.append(len(buttons))
+        if buttons:
+            clipboard.setText.assert_not_called()
+            buttons[0].click()
+
+    monkeypatch.setattr(QDialog, "exec", inspect_dialog)
+    sha = "8e" * 32
+    payload = {"tool": "indy_run", "arguments": {"level_sha256": sha}}
+    report = {
+        "openjedaii": payload,
+        "sha256": sha,
+        "written": True,
+        "output": "private.cnd",
+    }
+    studio.show_report("Plain report", {})
+    studio.show_report("Dry run", report | {"written": False})
+    studio.show_report("Wrong build", report | {"sha256": "4" * 64})
+    studio.show_report("Actual build", report)
+    assert seen == [0, 0, 0, 1]
+    clipboard.setText.assert_called_once()
+    assert json.loads(clipboard.setText.call_args.args[0]) == {"level_sha256": sha}
+
+
 def test_patch_archive(studio, tmp_path, monkeypatch):
     from prism import archives
     from prism.patch_ui import PatchDesk
