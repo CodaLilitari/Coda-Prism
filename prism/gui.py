@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 import sys
 import tempfile
 from pathlib import Path
@@ -44,7 +43,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import archives, codec, droid, interop, jk16
+from . import archives, codec, droid, interop, jk16, patches
 from . import operations as ops
 from .browser_ui import Browser, Preferences, desktop_save
 from .color_ui import ColorDesk
@@ -1595,23 +1594,18 @@ class Studio(QMainWindow):
         text.setReadOnly(True)
         text.setPlainText(json.dumps(data, indent=2, ensure_ascii=False))
         layout.addWidget(text)
-        sha = data.get("sha256") if isinstance(data, dict) else None
-        if (
-            isinstance(sha, str)
-            and re.fullmatch("[a-f0-9]{64}", sha)
-            and data.get("written") is True
-            and data.get("openjedaii")
-            == {"tool": "indy_run", "arguments": {"level_sha256": sha}}
-        ):
+        arguments = patches.indy_test_arguments(data)
+        if arguments:
 
             def copy_arguments():
-                QApplication.clipboard().setText(json.dumps({"level_sha256": sha}))
+                QApplication.clipboard().setText(json.dumps(arguments))
                 copy.setText("Copied Indy test arguments")
 
             copy = button("Copy Indy test arguments", copy_arguments)
+            target = arguments.get("level", "00_cyn.cnd")
             copy.setToolTip(
-                "OpenJedaii MCP 1.6+ · Set indy_test_level to this saved file, "
-                "then pass the copied JSON to indy_run. No paths are copied."
+                f"OpenJedaii MCP 1.7 · {target} · Set indy_test_level to this saved file, "
+                "then use the copied JSON with indy_inspect or indy_run. No paths are copied."
             )
             layout.addWidget(copy)
         layout.addWidget(button("Done", dialog.accept))

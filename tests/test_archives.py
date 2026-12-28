@@ -380,6 +380,48 @@ class CopyTests(unittest.TestCase):
         nested = apply_bytes(self.src, self.dest, {self.key: self.tile}, relayout=True)
         self.assertNotIn("openjedaii", nested)
 
+    def test_openjedaii_handoff_for_each_campaign_level(self):
+        from prism.patches import apply_bytes
+
+        # Engine mission order includes the Jeep level before Teotihuacan.
+        names = (
+            "00_cyn",
+            "01_bab",
+            "02_riv",
+            "03_shs",
+            "05_lag",
+            "06_vol",
+            "07_tem",
+            "16_jep",
+            "08_teo",
+            "09_olv",
+            "10_sea",
+            "11_pyr",
+            "12_sol",
+            "13_nub",
+            "14_inf",
+            "15_aet",
+            "17_pru",
+        )
+        for name in names:
+            level = name + ".cnd"
+            with self.subTest(level=level):
+                source = self.root / "working.cnd"
+                raw = bytearray(self.original)
+                field = ("ndy\\" + level.upper()).encode("ascii")
+                raw[1220:1284] = field.ljust(64, b"\0")
+                source.write_bytes(raw)
+                dest = self.root / "playtest copy.cnd"
+                result = apply_bytes(
+                    source, dest, {"tile.mat": self.tile}, relayout=True, overwrite=True
+                )
+                args = {"level_sha256": hashlib.sha256(dest.read_bytes()).hexdigest()}
+                if level != "00_cyn.cnd":
+                    args["level"] = level
+                self.assertEqual(
+                    result["openjedaii"], {"tool": "indy_run", "arguments": args}
+                )
+
     def test_openjedaii_handoff_checks_the_header_not_the_filename(self):
         from prism.patches import apply_bytes
 

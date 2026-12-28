@@ -139,8 +139,22 @@ This isolates a visible material change on one mission. The solid colors cannot 
 
 ## Canyonlands materials
 
-The [OpenJedaii MCP 1.6.0 test](patching.md#test-a-canyonlands-material-in-openjedaii)
-uses a separate [Jones3D EX headless runner](https://github.com/seelenkuchen/Jones3DEX/tree/989d5546cf05f5151c3e00855424035fc039ca18).
+With [OpenJedaii MCP 1.7](https://github.com/CodaLilitari/OpenJedaii/tree/e707f8d9bfac6299cd8147f930e89af0b7493c1b),
+the [campaign handoff](patching.md#test-a-canyonlands-material-in-openjedaii)
+supports live material probes and gameplay captures. On the Windows
+player, both the original and the red test copy reached camera 1 and
+player sector 72 at frame 935. Surface 626 changed from rock in slot 58
+to the cliff material in slot 111. The engine confirmed reading the
+selected file. At the same camera pose, 223,023 of 307,200 pixels changed.
+The cliff material occurs on many surfaces. This image comparison
+establishes a visible replacement, without isolating the contribution of
+any one face. The opening completed without script warnings. Both CD
+archive hashes were unrecognized.
+
+### Earlier state-only check
+
+The [OpenJedaii MCP 1.6.0 test](https://github.com/CodaLilitari/OpenJedaii/tree/7c5060a4b0b0fbb4e0ccf15abc7681fe65efbcc3)
+used a separate [Jones3D EX headless runner](https://github.com/seelenkuchen/Jones3DEX/tree/989d5546cf05f5151c3e00855424035fc039ca18).
 These checks used a private copy of the opening level compiled by Urgon 0.11.0
 after a [RED surface edit](https://github.com/CodaLilitari/RED/blob/f1d64208c5a970ea1db79a886a8ce3d4eb48ce0b/docs/indy.md#evidence-and-limits).
 In sector 72, surface 1 used material slot 111. We kept the visibility data,

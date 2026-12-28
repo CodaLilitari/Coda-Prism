@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import itertools
 import json
+import re
 import struct
 from bisect import bisect_right
 from collections import defaultdict
@@ -304,18 +305,72 @@ def _write(stream, out, start, size, changes):
     return actual.hexdigest()
 
 
+# OpenJedaii's campaign order. Only an identifier from this table crosses
+# the boundary, even when the CND carries an internal resource path.
+_INDY_LEVELS = (
+    "00_cyn.cnd",
+    "01_bab.cnd",
+    "02_riv.cnd",
+    "03_shs.cnd",
+    "05_lag.cnd",
+    "06_vol.cnd",
+    "07_tem.cnd",
+    "16_jep.cnd",
+    "08_teo.cnd",
+    "09_olv.cnd",
+    "10_sea.cnd",
+    "11_pyr.cnd",
+    "12_sol.cnd",
+    "13_nub.cnd",
+    "14_inf.cnd",
+    "15_aet.cnd",
+    "17_pru.cnd",
+)
+
+
+def _indy_args(level, sha):
+    # Preserve the 1.6 opening-level request. Other levels require 1.7.
+    args = {"level_sha256": sha}
+    if level != _INDY_LEVELS[0]:
+        args["level"] = level
+    return args
+
+
 def _indy_check(stream, size, sha):
-    """Match the optional OpenJedaii 1.6 opening profile on the verified output."""
+    """Select a campaign mission by the internal name of the verified CND."""
     if not archives._CND_HEADER <= size <= 128 * 1024**2:
         return None
     header = _read(stream, 0, archives._CND_HEADER)
+    field, nul, _ = header[1220:1284].partition(b"\0")
     if (
-        struct.unpack_from("<I", header, 0)[0] != size
-        or header[1220:1231].lower() != b"00_cyn.cnd\0"
+        not nul
+        or struct.unpack_from("<I", header, 0)[0] != size
         or struct.unpack_from("<I", header, 1288)[0] != 3
     ):
         return None
-    return {"tool": "indy_run", "arguments": {"level_sha256": sha}}
+    level = field.replace(b"\\", b"/").rsplit(b"/", 1)[-1].lower().decode("latin-1")
+    if level not in _INDY_LEVELS:
+        return None
+    return {"tool": "indy_run", "arguments": _indy_args(level, sha)}
+
+
+def indy_test_arguments(report):
+    """Return only the exact campaign arguments for a completed write."""
+    if not isinstance(report, dict) or report.get("written") is not True:
+        return None
+    sha = report.get("sha256")
+    payload = report.get("openjedaii")
+    if not isinstance(sha, str) or not re.fullmatch("[a-f0-9]{64}", sha):
+        return None
+    if not isinstance(payload, dict) or not isinstance(payload.get("arguments"), dict):
+        return None
+    level = payload["arguments"].get("level", _INDY_LEVELS[0])
+    if level not in _INDY_LEVELS:
+        return None
+    expected = _indy_args(level, sha)
+    if payload == {"tool": "indy_run", "arguments": expected}:
+        return expected
+    return None
 
 
 def apply_bytes(
@@ -421,7 +476,7 @@ def patch_library(
     dry_run: bool = False,
     expected_plan: str | None = None,
 ) -> dict:
-    """Replace existing MAT/CMP assets in a new GOB, GOO, LAB or CND. Map member names to replacement paths. Use level.cnd::texture.mat for nested edits. Relayout permits new CND dimensions, mip counts or 16-bit formats. Set expected_plan to plan_sha256 from a dry run. Verified standalone Canyonlands outputs include openjedaii.arguments for indy_run."""
+    """Replace existing MAT/CMP assets in a new GOB, GOO, LAB or CND. Map member names to replacement paths. Use level.cnd::texture.mat for nested edits. Relayout permits new CND dimensions, mip counts or 16-bit formats. Set expected_plan to plan_sha256 from a dry run. Verified standalone campaign CNDs include openjedaii.arguments for indy_run."""
     assets = {}
     size = 0
     if not isinstance(members, dict):

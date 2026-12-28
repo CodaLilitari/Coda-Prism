@@ -705,6 +705,23 @@ def test_report_copies_only_verified_indy_arguments(studio, monkeypatch):
     clipboard.setText.assert_called_once()
     assert json.loads(clipboard.setText.call_args.args[0]) == {"level_sha256": sha}
 
+    clipboard.reset_mock()
+    args = {"level_sha256": sha, "level": "16_jep.cnd"}
+    for bad in (
+        args | {"level": "unknown.cnd"},
+        args | {"level": "ndy/16_jep.cnd"},
+        args | {"level": ["16_jep.cnd"]},
+        args | {"file": "private.cnd"},
+        args | {"keys": []},
+    ):
+        studio.show_report(
+            "Noncanonical", report | {"openjedaii": payload | {"arguments": bad}}
+        )
+    assert seen[-5:] == [0] * 5
+    studio.show_report("Jeep", report | {"openjedaii": payload | {"arguments": args}})
+    clipboard.setText.assert_called_once()
+    assert json.loads(clipboard.setText.call_args.args[0]) == args
+
 
 def test_patch_archive(studio, tmp_path, monkeypatch):
     from prism import archives

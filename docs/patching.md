@@ -68,23 +68,49 @@ prism audit trial.cnd --profile indy
 
 ## Test a Canyonlands material in OpenJedaii
 
-The current branch can prepare the arguments for an
-[OpenJedaii MCP 1.6.0 test](https://github.com/CodaLilitari/OpenJedaii/blob/main/docs/OPENJKDF2_MCP.md#test-a-rebuilt-canyonlands-level).
-In 0.3.1 use `sha256` from a `patch-library` write as `level_sha256` in a manual call.
+Prism on main prepares [OpenJedaii MCP 1.7 arguments](https://github.com/CodaLilitari/OpenJedaii/blob/main/docs/OPENJKDF2_MCP.md#test-a-rebuilt-canyonlands-level)
+for all 17 campaign levels. Canyonlands also works with the 1.6 opening
+test. Prism 0.3.1 users can take `sha256` from a completed `patch-library`
+write and supply it as `level_sha256` manually.
 
-1. Start with your own compiled Canyonlands level. To change a surface assignment or UVs, edit the NDY in [RED](https://github.com/CodaLilitari/RED/blob/red/main/docs/indy.md) and rebuild the CND with Urgon first. For a texture replacement alone, Prism can patch a copy of the CND directly.
-2. Choose the level itself as the source, even inside a GOB. Check the material slots, cel counts and mip levels. Save a new standalone CND outside the installed game and session trees.
-3. After a successful write, choose **Report → Copy Indy test arguments** in the archive or library tool. This copies one JSON field, `level_sha256`. CLI and MCP users can take the same object from `openjedaii.arguments` in the write result. Dry runs, whole archives and other levels omit it.
-4. Set `indy_test_level` in a private OpenJedaii configuration to the absolute Linux path of the saved CND. Confirm the size and SHA-256 in `engine_doctor` under `gameRoots.indy.testLevel`. Keep the configured runner and game files separate from the material workspace.
-5. Run `indy_run` without the digest for the installed control. Pass the copied arguments for the edited level. Verify `testLevel.readObserved`, the digest and the final level. To compare movement, use identical `keys` in both calls. [See the six headless runs](runtime.md#canyonlands-materials).
+1. Use a trusted compiled CND. For a surface assignment or UV edit, change
+   the NDY in [RED](https://github.com/CodaLilitari/RED/blob/red/main/docs/indy.md)
+   and compile it with Urgon first. Prism can replace textures directly.
+2. Select the level itself, even inside a GOB. Check material slots, cel
+   counts and mip levels. Save a standalone CND outside the game and
+   session trees.
+3. To play the copy, use the [OpenJedaii game module](https://github.com/CodaLilitari/OpenJedaii/blob/main/docs/INDY.md#playtest-a-red-or-prism-edit).
+   The player selects the mission by its internal name.
 
-Prism checks the internal name `00_cyn.cnd`, version 3 and declared file size up to 128 MiB. Renaming another level cannot enable the action. The button never launches software or changes the engine configuration. OpenJedaii uses a separate Jones3D EX null renderer, so a successful test can confirm file access and simulation behavior. Check appearance with a graphical renderer.
+~~~sh
+openjkdf2 -indy --data "$game" --file "$edit"
+~~~
 
-To run the same test from a shell, keep the write result in `receipt.json` and use the OpenJedaii checkout or extracted kit.
+For an agent test choose **Report → Copy Indy test arguments**. CLI and MCP
+users can read the same object from `openjedaii.arguments` in the write
+result. The action only copies the whole-file SHA-256 and, for missions
+after Canyonlands, a canonical `level` such as `16_jep.cnd`. It never
+copies paths, starts the game or changes engine settings. The internal
+name must identify a campaign CND with a matching version 3 header and
+length up to 128 MiB. Dry runs, shared resources, custom levels and whole
+archives omit the action.
+
+Set `indy_test_level` to the saved file's absolute Linux path in a private
+OpenJedaii configuration. Confirm `gameRoots.indy.testLevel` in
+`engine_doctor` matches the level, byte size and digest. Use the same
+level without the digest for an installed control. Pass the copied
+arguments for the edit. Compare `indy_inspect` and `indy_run` at the same
+`surface`, then check `testLevel.readObserved` and, for integrated play,
+`testLevel.gameRead`. Add `capture_frame` to compare actual pictures.
+See the [Canyonlands measurements](runtime.md#canyonlands-materials).
+
+To run from a shell, save the write result in `receipt.json`. From the
+OpenJedaii checkout or developer kit, run the following commands.
 
 ~~~sh
 server=tools/openjkdf2-mcp/server.py
 config=/absolute/path/to/private.json
 args=$(python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["openjedaii"]["arguments"]))' < receipt.json) &&
+  python3 -B "$server" --config "$config" --call indy_inspect --args "$args" &&
   python3 -B "$server" --config "$config" --call indy_run --args "$args"
 ~~~

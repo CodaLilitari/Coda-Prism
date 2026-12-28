@@ -140,6 +140,25 @@ async def drive(root):
             "tool": "indy_run",
             "arguments": {"level_sha256": hashlib.sha256(final).hexdigest()},
         }
+        lagoon = bytearray(level())
+        lagoon[1220:1231] = b"05_LAG.CND\0"
+        src_level = root / "lagoon.cnd"
+        src_level.write_bytes(lagoon)
+        output = root / "play test.cnd"
+        trial = await call(
+            "patch_cnd",
+            source=str(src_level),
+            output=str(output),
+            members={"West_wall.mat": out},
+            relayout=True,
+        )
+        assert trial["openjedaii"] == {
+            "tool": "indy_run",
+            "arguments": {
+                "level": "05_lag.cnd",
+                "level_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
+            },
+        }
         packed = str(root / "source.gob")
         patched = str(root / "patched.gob")
         await call("pack", output=packed, members={"mat/example.mat": out})
