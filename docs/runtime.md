@@ -151,6 +151,34 @@ establishes a visible replacement, without isolating the contribution of
 any one face. The opening completed without script warnings. Both CD
 archive hashes were unrecognized.
 
+### Matching an edited save
+
+With [OpenJedaii MCP 1.9](https://github.com/CodaLilitari/OpenJedaii/tree/773fb601ba67501962e37e2d55e83ca5ed0ff946),
+we stepped on the ledge in Canyonlands. At 33 ms per step, we held Down
+on frames 900–902 and pressed F5 at 955. Windows and Linux produced
+identical save bytes for each of three level choices. Each file had
+130,812 bytes. The three choices had different SHA-256 values.
+
+We tried each save with stock Canyonlands, the RED export and the Prism
+replacement on the other system. On both Windows and Linux the game
+accepted the three matching pairs and refused all six mismatches before
+opening the level. In particular, using material 111 on surface 626
+could not by itself identify which copy to load.
+
+For the [visual check](patching.md#return-to-an-edited-mission), we opened
+each matching save in a fresh process. Insert at frame 35 turned the
+camera. At frame 90 the player was in sector 72 and camera 1 was in
+sector 75. The pose and world clock matched across all six captures.
+
+| Difference at 640 × 480 | Windows | Linux |
+| --- | ---: | ---: |
+| Stock to RED, changed RGB pixels | 99,771 | 101,684 |
+| RED to Prism, changed RGB pixels | 203,710 | 203,142 |
+
+Each count compares two images on the same renderer. The RED edit
+changes one slope. The Prism test pattern shows where other walls use
+the same material. The numbers describe the tested builds and data.
+
 ### Earlier state-only check
 
 The [OpenJedaii MCP 1.6.0 test](https://github.com/CodaLilitari/OpenJedaii/tree/7c5060a4b0b0fbb4e0ccf15abc7681fe65efbcc3)

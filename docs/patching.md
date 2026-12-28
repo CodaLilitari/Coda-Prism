@@ -68,7 +68,7 @@ prism audit trial.cnd --profile indy
 
 ## Test a Canyonlands material in OpenJedaii
 
-Prism on main prepares [OpenJedaii MCP 1.7 arguments](https://github.com/CodaLilitari/OpenJedaii/blob/main/docs/OPENJKDF2_MCP.md#test-a-rebuilt-canyonlands-level)
+Prism on main prepares [arguments for OpenJedaii MCP 1.7 and later](https://github.com/CodaLilitari/OpenJedaii/blob/main/docs/OPENJKDF2_MCP.md#test-a-rebuilt-canyonlands-level)
 for all 17 campaign levels. Canyonlands also works with the 1.6 opening
 test. Prism 0.3.1 users can take `sha256` from a completed `patch-library`
 write and supply it as `level_sha256` manually.
@@ -114,3 +114,50 @@ args=$(python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["openj
   python3 -B "$server" --config "$config" --call indy_inspect --args "$args" &&
   python3 -B "$server" --config "$config" --call indy_run --args "$args"
 ~~~
+
+## Return to an edited mission
+
+A RED export and a Prism replacement can have the same mission name,
+surface and material slot. Keep both files. Save with the selected CND
+and use that exact copy again, even when the other export looks similar.
+
+In the [native player](https://github.com/CodaLilitari/OpenJedaii/blob/main/docs/INDY.md#playtest-a-red-or-prism-edit),
+set `profile` to a separate writable directory for this edit. Set `save`
+to the absolute path of a trusted save created with it.
+
+~~~sh
+openjkdf2 -indy --data "$game" --user-dir "$profile" --file "$edit" --load "$save"
+~~~
+
+The default OpenJedaii game module records the selected CND's SHA-256
+in new saves. A mismatch stops the load. Older saves can lack this
+identifier. A renamed, byte-identical copy works. Replacing a material
+changes the digest, so start the new export separately.
+
+For [OpenJedaii MCP 1.9](https://github.com/CodaLilitari/OpenJedaii/blob/main/docs/OPENJKDF2_MCP.md#continue-an-indy-run),
+keep the original session and `indy_test_level`. Run `indy_run` with the
+Prism arguments and one F5 after the opening. For a fresh process, send
+these values on the next `indy_run`.
+
+| Argument | Source |
+| --- | --- |
+| `level` | The previous result's `level` |
+| `level_sha256` | Prism's whole-file digest, also in `testLevel.sha256` |
+| `resume` | The complete `quickSave.resume` object |
+| `step_ms` | The previous result's `stepMs` |
+
+Check `loadedSave.readObserved` and `loadedSave.restored`. Compare
+`loadedSave.levelSource.sha256` to the CND digest and `loadedSave.sha256`
+to the save's digest. For a visible example in Canyonlands, add these
+fields to that second call. A new process counts its frames from 1.
+
+~~~json
+{
+  "frames": 90, "capture_frame": 90, "surface": 626, "timeout_seconds": 300,
+  "keys": [{"frame": 35, "key": "Insert", "duration": 2}]
+}
+~~~
+
+This camera check assumes the player took a short backward step on
+the starting ledge before saving. See the [matching views and input
+timing](runtime.md#matching-an-edited-save).
