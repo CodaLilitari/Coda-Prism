@@ -172,6 +172,7 @@ def _stage(resources, count, output, game, pack_name, dry_run=False):
                 "sha256": core.digest(data),
                 "cels": len(mat.cels),
             }
+            | {k: report[k] for k in ("grows_with_distance",) if report[k]}
         )
 
     ordered = dict(sorted(members.items()))

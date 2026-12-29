@@ -575,6 +575,9 @@ class Studio(QMainWindow):
             [("Automatic", 0)]
             + [(f"{n} level" + ("s" if n != 1 else ""), n) for n in range(1, 15)]
         )
+        self.levels.setToolTip(
+            "Automatic stores one level over 256 px for OpenJKDF2, OpenJedaii and JK Zone."
+        )
         for title, w in (
             ("Game profile", self.profiles),
             ("Pixel format", self.format),
@@ -1122,8 +1125,17 @@ class Studio(QMainWindow):
             return
         self.output, self.prepared, self.validation = result
         valid = self.validation["ok"]
-        self.verdict.setText("✓   Within profile" if valid else "Outside profile")
-        self.verdict.setStyleSheet("color:" + ("#7ce1d4" if valid else "#ffbd8b"))
+        grows = valid and self.validation.get("grows_with_distance")
+        self.verdict.setText(
+            "Grows with distance"
+            if grows
+            else "✓   Within profile"
+            if valid
+            else "Outside profile"
+        )
+        self.verdict.setStyleSheet(
+            "color:" + ("#7ce1d4" if valid and not grows else "#ffbd8b")
+        )
         msg = self.validation["errors"] + self.validation["warnings"]
         indexed = self.output.bpp == 8 and not (self.pal or self.output.palette)
         if indexed:
@@ -1787,9 +1799,29 @@ class Studio(QMainWindow):
             )[0]
             if path:
                 try:
-                    self.show_report("Rebuilt", ops.rebuild(source, path))
+                    redraw = self.ask_redraw(source)
+                    if redraw is not None:
+                        self.show_report(
+                            "Rebuilt", ops.rebuild(source, path, redraw, self.pal_ref)
+                        )
                 except Exception as e:
                     self.fail(e)
+
+    def ask_redraw(self, source):
+        """Offer to redraw mips that a repainted one left behind. None cancels."""
+        _, report = ops._rebuild_data(source)
+        count = sum(len(r["kept"]) for r in report.get("outdated_mips", ()))
+        if not count:
+            return False
+        buttons = QMessageBox.StandardButton
+        answer = QMessageBox.question(
+            self,
+            "Smaller mips",
+            f"{count} smaller mip{'s' if count > 1 else ''} still show{'' if count > 1 else 's'} the old picture. Redraw from the repainted one?",
+            buttons.Yes | buttons.No | buttons.Cancel,
+            buttons.Yes,
+        )
+        return None if answer == buttons.Cancel else answer == buttons.Yes
 
     def batch(self):
         files = QFileDialog.getOpenFileNames(

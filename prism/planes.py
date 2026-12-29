@@ -1,4 +1,4 @@
-"""Read or change one physical mip without regenerating its neighbors."""
+"""Read or change one physical mip. Neighbors change on request only."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from . import archives, codec
+from . import archives, codec, mips
 from .core import check, digest, palette_for, png, save_bytes
 from .recipes import _bitmap
 
@@ -63,7 +63,17 @@ def export_mip(
 
 
 def encode_level(
-    mat, tex, mip, data, pal, name, *, indices=False, dither=False, bmp_alpha=False
+    mat,
+    tex,
+    mip,
+    data,
+    pal,
+    name,
+    *,
+    indices=False,
+    dither=False,
+    bmp_alpha=False,
+    fullbright="allow",
 ):
     """Preserve original index numbers on matching indexed edits. Never rescale."""
     if mat.version != 50:
@@ -124,10 +134,112 @@ def encode_level(
                 transparent=tex.transparent,
                 key=tex.key if tex.transparent and not resolved[11] else 0,
                 dither=dither,
+                fullbright=fullbright,
             )
             .textures[0]
             .levels[0]
         )
+
+
+def outdated(before, after):
+    """Smaller mips that still show the old picture below a repainted one."""
+    found = []
+    for t, (old, new) in enumerate(zip(before.textures, after.textures, strict=True)):
+        painted = [
+            m
+            for m, (a, b) in enumerate(zip(old.levels, new.levels, strict=True))
+            if a != b
+        ]
+        kept = (
+            [m for m in range(painted[0] + 1, len(new.levels)) if m not in painted]
+            if painted
+            else []
+        )
+        if kept:
+            found.append({"texture": t, "repainted": painted, "kept": kept})
+    return found
+
+
+def _follow(before, after, row, pal):
+    """Reduce the nearest repainted mip above each kept one. Repeated copies stay repeated."""
+    t = row["texture"]
+    tex = after.textures[t]
+    view = replace(after, cels=(codec.Cel(texture=t),))
+    glow = bool(tex.extra_flags & 2)
+    levels = list(tex.levels)
+    for m in row["kept"]:
+        source = max(p for p in row["repainted"] if p < m)
+        im = view.image(0, source, pal, light=None)
+        # Copies a source already holds are part of its picture.
+        across, down = (
+            n // had if n % had == 0 else 1
+            for n, had in zip(
+                mips.copies(before.textures[t], before.bpp // 8, m),
+                mips.copies(before.textures[t], before.bpp // 8, source),
+                strict=True,
+            )
+        )
+        w, h = tex.size(m)
+        part = (w // across, h // down)
+        if glow:
+            # Alpha is emission here. A dark spot must not take color with it.
+            small = im.convert("RGB").resize(part, Image.Resampling.BOX)
+            small.putalpha(im.getchannel("A").resize(part, Image.Resampling.BOX))
+        else:
+            small = im.resize(part, Image.Resampling.BOX)
+        full = Image.new("RGBA", (w, h))
+        for x in range(across):
+            for y in range(down):
+                full.paste(small, (x * part[0], y * part[1]))
+        # A reduced color may be closest to an index that stays bright in the dark.
+        bright = pal.fullbright if after.bpp == 8 and pal else ()
+        dim = bright and not set(tex.levels[source]).intersection(bright)
+        levels[m] = encode_level(
+            after,
+            tex,
+            m,
+            png(full),
+            pal,
+            f"mip {m}",
+            fullbright="exclude" if dim else "allow",
+        )
+    return replace(tex, levels=tuple(levels))
+
+
+def settle(before, data, pal, redraw, name=""):
+    """Name the mips an edit left behind, or redraw them."""
+    after = codec.read_mat(data)
+    rows = outdated(before, after)
+    if not rows:
+        return data, {}
+    if redraw:
+        pal = pal or after.palette
+        if after.bpp == 8 and not pal:
+            raise ValueError("Select the source CMP to redraw smaller mips.")
+        textures = list(after.textures)
+        for row in rows:
+            textures[row["texture"]] = _follow(before, after, row, pal)
+        data = replace(after, textures=tuple(textures)).to_bytes()
+        if codec.read_mat(data).to_bytes() != data:
+            raise ValueError("The redrawn mips could not be verified.")
+        return data, {"redrawn_mips": rows}
+    return data, {"outdated_mips": rows, "warnings": [_left(r, name) for r in rows]}
+
+
+def _left(row, name):
+    kept = row["kept"]
+    span = (
+        f"mip {kept[0]} still shows"
+        if len(kept) == 1
+        else (
+            f"mips {kept[0]}–{kept[-1]}"
+            if kept[-1] - kept[0] == len(kept) - 1
+            else "mips " + ", ".join(map(str, kept))
+        )
+        + " still show"
+    )
+    subject = f"{name}: texture" if name else "Texture"
+    return f"{subject} {row['texture']} was repainted, but {span} the old picture. Repaint them too, or rebuild with redraw."
 
 
 def extended(mat, cel, profile):
@@ -224,9 +336,16 @@ def patched(
         "plane_sha256": digest(plane),
         "sha256": digest(blob),
         "bytes": len(blob),
-        "warnings": ["All cels bound to this texture will change together."]
-        if len(details["affected_cels"]) > 1 and (append or plane != old)
-        else [],
+        "warnings": (
+            ["All cels bound to this texture will change together."]
+            if len(details["affected_cels"]) > 1 and (append or plane != old)
+            else []
+        )
+        + (
+            [w for w in check(updated, profile)["warnings"] if "grows with" in w]
+            if append
+            else []
+        ),
     }
 
 

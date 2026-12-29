@@ -216,6 +216,90 @@ def test_library_to_sparse_overlay(studio, tmp_path):
         r.close()
 
 
+def test_large_picture_verdict(studio, tmp_path):
+    path = tmp_path / "wall.png"
+    Image.radial_gradient("L").resize((512, 512)).convert("RGB").save(path)
+    studio.changed = False
+    studio.open_paths([str(path)])
+    select(studio.profiles, "fork")
+    wait(lambda: studio.output)
+    assert studio.levels.currentData() == 0
+    assert len(studio.output.textures[0].levels) == 1
+    assert "Within profile" in studio.verdict.text()
+    select(studio.levels, 4)
+    wait(lambda: studio.output)
+    assert studio.verdict.text() == "Grows with distance"
+    assert studio.remark.text().startswith("Texture 0 grows with distance.")
+    # It is a warning. The file can still be saved.
+    assert studio.save.isEnabled()
+    select(studio.profiles, "openjk")
+    wait(lambda: studio.output)
+    assert "Within profile" in studio.verdict.text()
+
+
+def test_library_offers_to_redraw_mips(studio, tmp_path):
+    from prism.library_ui import RebuildDesk
+
+    workspace = tmp_path / "export"
+    ops.export_library(str(studio.library_path), str(workspace))
+    Image.new("RGB", (16, 16), "gold").save(
+        workspace / "00000-skin/texture-000-mip-00.png"
+    )
+    r = hidden(RebuildDesk(studio))
+    try:
+        r.folder.setText(str(workspace))
+        r.start(None)
+        wait(lambda: not r.busy)
+        assert r.last["edited"][0]["outdated_mips"][0]["kept"] == [1, 2, 3]
+        assert "1 material keeps smaller mips" in r.info.text()
+        assert "Redraw" in r.info.text()
+        r.redraw.setChecked(True)
+        assert r.last is None  # the check no longer matches the settings
+        path = tmp_path / "gold.gob"
+        r.start(str(path))
+        wait(lambda: not r.busy)
+        assert path.is_file() and r.last["edited"][0]["redrawn_mips"], r.info.text()
+        assert "keeps" not in r.info.text()
+    finally:
+        r.close()
+    doc = codec.read_mat(ops.archives.read_bytes(f"{path}::3do/mat/skin.mat"))
+    assert doc.image(0, 3).getpixel((0, 0)) == doc.image(0, 0).getpixel((0, 0))
+
+
+@pytest.mark.parametrize("answer", ["Yes", "No", "Cancel"])
+def test_rebuild_asks_about_smaller_mips(studio, tmp_path, monkeypatch, answer):
+    from prism import gui
+
+    folder, out = tmp_path / "edit", tmp_path / "new.mat"
+    ops.unpack(str(tmp_path / "skin.mat"), str(folder))
+    asked, reports = [], []
+
+    def question(*args):
+        asked.append(args[2])
+        return getattr(gui.QMessageBox.StandardButton, answer)
+
+    monkeypatch.setattr(
+        gui.QFileDialog, "getExistingDirectory", lambda *a, **k: str(folder)
+    )
+    monkeypatch.setattr(
+        gui.QFileDialog, "getSaveFileName", lambda *a, **k: (str(out), "")
+    )
+    monkeypatch.setattr(gui.QMessageBox, "question", question)
+    monkeypatch.setattr(studio, "show_report", lambda title, data: reports.append(data))
+    monkeypatch.setattr(studio, "fail", lambda e: pytest.fail(str(e)))
+    studio.rebuild()
+    assert not asked and reports.pop()["byte_exact"]  # nothing repainted
+    out.unlink()
+    Image.new("RGB", (16, 16), "gold").save(folder / "texture-000-mip-00.png")
+    studio.rebuild()
+    assert len(asked) == 1 and "3 smaller mips" in asked[0]
+    if answer == "Cancel":
+        assert not reports and not out.exists()
+    else:
+        key = "redrawn_mips" if answer == "Yes" else "outdated_mips"
+        assert reports[0][key][0]["kept"] == [1, 2, 3] and out.is_file()
+
+
 def test_palette_choice_history_thumbnails_and_navigation(studio, tmp_path):
     from prism.archives import write_archive
     from prism.browser_ui import _small
