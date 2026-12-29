@@ -420,6 +420,11 @@ class RebuildDesk(Workbench):
         self.level = line("Original level.cnd or resource.gob::ndy/level.cnd")
         self.select_level = button("Level…", self.choose_level)
         col.addLayout(row((self.level, 1), self.select_level))
+        self.redraw = QCheckBox("Redraw smaller mips of repainted materials")
+        self.redraw.setToolTip(
+            "Reduces each repainted mip into the smaller ones you left alone."
+        )
+        col.addWidget(self.redraw)
         self.relayout = QCheckBox("Allow CND size, mip or 16-bit format changes")
         self.relayout.setToolTip(
             "Changing texture dimensions may require matching UV edits."
@@ -455,6 +460,7 @@ class RebuildDesk(Workbench):
             self.type.currentIndexChanged,
             self.profile.currentIndexChanged,
             self.sparse.toggled,
+            self.redraw.toggled,
             self.relayout.toggled,
         ):
             event.connect(self.invalidate)
@@ -554,6 +560,7 @@ class RebuildDesk(Workbench):
             "level": level,
             "archive": self.level.text().strip() if full else None,
             "relayout": full and self.relayout.isChecked(),
+            "redraw": self.redraw.isChecked(),
             "expected_plan": self.review if full and dest else None,
         }
         pal = self.owner.pal
@@ -568,6 +575,14 @@ class RebuildDesk(Workbench):
         self.changes.setText(
             f"{result['byte_exact']:,} byte-exact   ·   {result['selected']:,} selected   ·   {result['verified']:,} verified after writing"
         )
+        behind = sum("outdated_mips" in item for item in result["edited"])
+        if behind:
+            saved = f"   ·   {result['output']}" if result.get("written") else ""
+            self.message(
+                f"{behind:,} material{'s keep' if behind > 1 else ' keeps'} smaller mips with the old picture. Redraw them above, or see Report.{saved}",
+                True,
+            )
+            return
         if "openjedaii" in result:
             self.message(f"Report → Copy Indy test arguments   ·   {result['output']}")
             return

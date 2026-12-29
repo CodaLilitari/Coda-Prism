@@ -264,28 +264,40 @@ def _bmp(data, fmt):
     )
 
 
+def _companion(path, text):
+    """The original MAT behind an unchanged script, with the digests of its bitmaps."""
+    side = Path(str(path) + ".json")
+    backup = Path(str(path) + ".original")
+    if not (side.is_file() and backup.is_file()):
+        return None, {}
+    if side.is_symlink() or backup.is_symlink() or side.stat().st_size > 4 * 1024**2:
+        raise ValueError("Invalid recipe companion")
+    receipt = json.loads(side.read_bytes())
+    if receipt.get("schema") != 1 or receipt.get("script") != digest(text):
+        return None, {}
+    data = archives.read_bytes(backup)
+    if digest(data) != receipt["original"]:
+        raise ValueError("Companion original differs from recipe")
+    return codec.read_mat(data), receipt["planes"]
+
+
+def settle_recipe(source, mat, pal, redraw, name=""):
+    """Compare an edited recipe with its companion. Without one nothing is known."""
+    from .planes import settle
+
+    path = Path(source)
+    before, _ = _companion(path, archives.read_bytes(path))
+    if before is None or len(before.textures) != len(mat.textures):
+        return mat, {}
+    data, notes = settle(before, mat.to_bytes(), pal, redraw, name)
+    return codec.read_mat(data), notes
+
+
 def read_recipe(source, pal=None, keep=True):
     path = Path(source)
     text = archives.read_bytes(path)
     parsed = _parse(text)
-    orig = None
-    hashes = {}
-    side = Path(str(path) + ".json")
-    backup = Path(str(path) + ".original")
-    if keep and side.is_file() and backup.is_file():
-        if (
-            side.is_symlink()
-            or backup.is_symlink()
-            or side.stat().st_size > 4 * 1024**2
-        ):
-            raise ValueError("Invalid recipe companion")
-        receipt = json.loads(side.read_bytes())
-        if receipt.get("schema") == 1 and receipt.get("script") == digest(text):
-            data = archives.read_bytes(backup)
-            if digest(data) != receipt["original"]:
-                raise ValueError("Companion original differs from recipe")
-            orig = codec.read_mat(data)
-            hashes = receipt["planes"]
+    orig, hashes = _companion(path, text) if keep else (None, {})
     if isinstance(parsed, codec.Material):
         # MTM COLORS has no BMPs. Its companion can still hold legacy header
         # fields, per-cel metadata and trailing bytes absent from the script.
@@ -432,11 +444,16 @@ def compile_recipe(
     profile: str = "custom",
     preserve: bool = True,
     dry_run: bool = False,
+    redraw: bool = False,
 ) -> dict:
-    """Rebuild a .mtm or .mat16s. FILENAME is descriptive only. Use preserve=False to ignore Prism companions."""
+    """Rebuild a .mtm or .mat16s. FILENAME is descriptive only. Use preserve=False to ignore Prism companions. With a companion, reports outdated_mips below a repainted level. Use redraw to reduce them from it."""
     if not output.lower().endswith(".mat"):
         raise ValueError("Choose a .mat destination")
-    mat, changes, exact = read_recipe(source, palette_for(palette), preserve)
+    pal = palette_for(palette)
+    mat, changes, exact = read_recipe(source, pal, preserve)
+    notes = {}
+    if preserve and not exact:
+        mat, notes = settle_recipe(source, mat, pal, redraw)
     report = check(mat, profile)
     if not report["ok"] and not (exact and profile == "custom"):
         raise ValueError(", ".join(report["errors"]))
@@ -448,8 +465,8 @@ def compile_recipe(
         "byte_exact": exact,
         "changed_or_new": changes,
         "sha256": digest(data),
-        "warnings": report["warnings"],
     }
+    result |= notes | {"warnings": report["warnings"] + notes.get("warnings", [])}
     if not dry_run:
         result.update(save_bytes(output, data))
     return result

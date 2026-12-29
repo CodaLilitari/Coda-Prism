@@ -15,7 +15,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageChops, ImageOps, ImageSequence
 
-from . import archives, codec
+from . import archives, codec, mips
 
 IMAGE_EXT = (
     ".png",
@@ -44,6 +44,8 @@ class Profile:
     pot: bool = True
     kind: int = 2
     note: str = ""
+    # Automatic stores this many levels over 256 px. None keeps the full chain.
+    large: int | None = None
 
 
 PROFILES = {
@@ -78,6 +80,7 @@ PROFILES = {
         4096,
         13,
         note="Use a build with disk mip tail support for more than four levels.",
+        large=1,
     ),
     "jkzone": Profile(
         "JK Zone  ·  JKWeb",
@@ -85,6 +88,7 @@ PROFILES = {
         1024,
         4,
         note="Web size budget is a Prism preset. Confirm capacity on the deployed client.",
+        large=1,
     ),
     "fork": Profile(
         "OpenJedaii  ·  JK / MotS",
@@ -92,6 +96,7 @@ PROFILES = {
         4096,
         13,
         note="Longer chains can be read from disk. Only resident levels render.",
+        large=1,
     ),
     "grim": Profile(
         "Grim Fandango  ·  Grime",
@@ -349,6 +354,11 @@ def check(mat, name="jk"):
             warnings.append(
                 f"Texture {i} uses a nonzero key. Some consumers always key index zero."
             )
+    growing = mips.grows(mat) if cfg.large else []
+    for i in growing:
+        warnings.append(
+            f"Texture {i} grows with distance. Over 256 px, OpenJKDF2, JKWeb and OpenJedaii through 2026.12.27.1 draw the smaller levels 2–8× too large. Store one level, or repeat the picture inside them."
+        )
     if name == "indy" and any(
         max(t.width, t.height) > 256 or len(t.levels) > 4 for t in mat.textures
     ):
@@ -365,7 +375,13 @@ def check(mat, name="jk"):
         )
     if cfg.note:
         warnings.append(cfg.note)
-    return {"profile": name, "ok": not errors, "errors": errors, "warnings": warnings}
+    report = {
+        "profile": name,
+        "ok": not errors,
+        "errors": errors,
+        "warnings": warnings,
+    }
+    return report | {"grows_with_distance": growing} if cfg.large else report
 
 
 def prepare(frames, opt):
@@ -453,6 +469,9 @@ def encode(frames, opt, palette=None):
         raise ValueError(
             f"Use 1–{limit} levels including the base, or 0 for automatic."
         )
+    levels = opt.mips or limit
+    if cfg.large and not opt.mips and any(max(im.size) > mips.UNITS for im in images):
+        levels = min(limit, cfg.large)
     if opt.format == "indexed" and not palette:
         raise ValueError("Select a destination palette to encode indexed color.")
     kwargs = asdict(opt)
@@ -462,7 +481,7 @@ def encode(frames, opt, palette=None):
         images,
         opt.format,
         palette=palette,
-        mips=opt.mips or limit,
+        mips=levels,
         kind=cfg.kind,
         **kwargs,
     )

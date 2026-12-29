@@ -34,7 +34,7 @@ target with `prism.core.check(doc, "jk")` or the relevant profile.
 - **Mipmaps.** `doc.textures[n].levels` contains packed rows, top to bottom.
   Each dimension halves independently down to one. Level zero is the base.
   `build_mat(..., mips=0)` generates the full chain. The application applies
-  shorter limits for specific targets. Downsampling uses a box filter on
+  shorter limits for specific targets and [large pictures](#pictures-over-256-px). Downsampling uses a box filter on
   premultiplied RGBA to avoid dark transparent edges.
 - **Palettes.** Pass the correct CMP for the level. With no external or
   embedded palette, the codec displays index numbers as shades of gray.
@@ -166,6 +166,16 @@ No game assets accompany these identifiers.
 - [Microsoft's V4 bitmap header](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-bitmapv4header)
   distinguishes unused BI_RGB bytes from explicit masks.
 
+## Pictures over 256 px
+
+OpenJKDF2, OpenJedaii and JKWeb let a picture cover 256 units at most. A 512 px MAT fills the same part of a wall as a 256 px one, with twice the detail. JKWeb, upstream OpenJKDF2 and OpenJedaii through 2026.12.27.1 measure each smaller level by itself, and those escape the cap. As the player steps back, a 512 px picture is drawn twice as large, a 1024 px one up to four times and a 2048 px one up to eight times.
+
+Automatic therefore stores one level over 256 px with `openjk`, `fork` and `jkzone`. A level count you choose yourself is kept. Preflight then shows **Grows with distance** and the report lists the textures in `grows_with_distance`. Check a whole archive with `prism audit maps.gob --profile fork`.
+
+Smaller levels can also hold their size by repeating the picture. For 512 px store 2 × 2 copies in every smaller level. For 1024 px store 2 × 2 in level 1 and 4 × 4 below it. Prism recognizes copies that match to the byte and does not warn about them. It does not add them to a new MAT.
+
+The software renderer of the original game has no cap. There a 512 px picture covers 512 units. Check the UV scale when a level should work in both.
+
 ## Replace only one stored plane
 
 ~~~powershell
@@ -174,7 +184,7 @@ prism replace-mip door.mat detail.png revised.mat --cel 1 --mip 2 --palette scen
 prism replace-mip door.mat detail.png revised.mat --cel 1 --mip 2 --palette scene.cmp
 ~~~
 
-This uses unlit values. Cel and mip numbers are zero based. The edit must match the stored dimensions. Read `affected_cels` first. One physical texture may supply more than one cel. The other mip levels stay untouched. To regenerate a chain from a new base use `convert`.
+This uses unlit values. Cel and mip numbers are zero based. The edit must match the stored dimensions. Read `affected_cels` first. One physical texture may supply more than one cel. The other mip levels stay untouched. To regenerate a chain from a new base use `convert`, or [rebuild an edited folder with `--redraw`](archives.md#smaller-mips-after-an-edit).
 
 Indexed exports preserve numbers. PNG carries the transparency key. Indexed BMP retains the indices while the original MAT supplies the key. On return Prism checks the palette and transparency of the used entries. Use `--indices` only for a deliberate transfer of raw palette numbers. A truecolor edit of an indexed plane requires its CMP. RGB565 and ARGB1555 BMPs use explicit 16-bit masks. Keyed RGB uses a 32-bit V4 BMP so the cutout survives. Use `--bmp-alpha` to interpret the otherwise reserved byte of older 32-bit BMPs as opacity.
 

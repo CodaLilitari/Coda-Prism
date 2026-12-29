@@ -98,6 +98,16 @@ prism rebuild-library edit-folder changed.gob --profile jk --changed-only
 
 After editing, `--changed-only` skips members whose serialized bytes match the originals. A selection with zero changes writes no archive. Omit the switch to make a material-only library. The result lacks the other models, scripts and levels from the original game archive. Keep it separate from that archive.
 
+### Smaller mips after an edit
+
+Every stored mip is a file of its own. Repaint only the largest one, and the smaller ones still show the old picture from a distance. `rebuild-library`, `rebuild` and `compile-recipe` name them in `outdated_mips` and `warnings`. The library report also lists every changed material under `edited`.
+
+~~~powershell
+prism rebuild-library edit-folder changed.gob --profile jk --changed-only --redraw --palette 'Res2.gob::misc/cmp/01narsh.cmp'
+~~~
+
+`--redraw` reduces each repainted mip into the smaller ones you left alone. A mip that you painted yourself stays, and copies that [repeat the picture](codec.md#pictures-over-256-px) keep repeating it. Pass the level's CMP for indexed art, so a redrawn pixel does not land on a color that stays bright in the dark. In the studio tick **Redraw smaller mips of repainted materials**. **Rebuild edited folder** asks.
+
 For Infernal Machine use one level at a time. Keep its original material layout and pixel sizes.
 
 ~~~powershell

@@ -343,8 +343,9 @@ def rebuild_library(
     archive: str | None = None,
     relayout: bool = False,
     expected_plan: str | None = None,
+    redraw: bool = False,
 ) -> dict:
-    """Build a GOB/GOO overlay or patch a verified copy of the original archive including nested CND levels. Use level for a same-layout CND copy. With archive, relayout permits changing CND size, mip count or 16-bit format."""
+    """Build a GOB/GOO overlay or patch a verified copy of the original archive including nested CND levels. Use level for a same-layout CND copy. With archive, relayout permits changing CND size, mip count or 16-bit format. Reports each edited material and the smaller mips that still show the old picture. Use redraw to reduce those from the repainted one."""
     from .operations import _rebuild_data
     from .patches import apply_bytes
 
@@ -380,6 +381,8 @@ def rebuild_library(
     values = {}
     seen = set()
     bases = {}
+    edited = []
+    warnings = []
     if level and (
         not level.lower().endswith(".cnd") or not output.lower().endswith(".cnd")
     ):
@@ -407,18 +410,31 @@ def rebuild_library(
         ):
             raise ValueError("Each material needs an ordinary local directory")
         if style in ("png", *bitmap_set.STYLES):
-            data, _ = _rebuild_data(child)
+            data, notes = _rebuild_data(child, redraw, pal, name)
+            files = notes["edited"]
         else:
             script = base + "." + style
             if row["script"] != script:
                 raise ValueError("Invalid recipe name")
-            mat, _, _ = recipes.read_recipe(child / script, pal)
+            notes = {}
+            mat, files, unchanged = recipes.read_recipe(child / script, pal)
+            if not unchanged:
+                mat, notes = recipes.settle_recipe(
+                    child / script, mat, pal, redraw, name
+                )
             data = mat.to_bytes()
         total += len(data)
         if total > codec.MAX_BYTES:
             raise ValueError("Limit a rebuilt library to 512 MiB")
         same = digest(data) == row["sha256"]
         exact += int(same)
+        if files and not same:
+            keys = ("outdated_mips", "redrawn_mips")
+            edited.append(
+                {"name": name, "files": files}
+                | {k: notes[k] for k in keys if k in notes}
+            )
+            warnings.extend(notes.get("warnings", []))
         if same and changed_only:
             continue
         verdict = check(codec.read_mat(data), profile)
@@ -432,6 +448,8 @@ def rebuild_library(
         "dry_run": dry_run,
         "written": False,
         "verified": 0,
+        "edited": edited,
+        "warnings": warnings,
     }
     if level or archive:
         # Require the exact reviewed material, even for a sparse rebuild. Other

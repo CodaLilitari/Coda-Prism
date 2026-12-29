@@ -46,7 +46,7 @@ from .jkgm import (
 from .library import export_library, find, rebuild_library, suggest_palette
 from .multicmp import fit_palettes
 from .patches import patch_library
-from .planes import encode_level, export_mip, replace_mip
+from .planes import encode_level, export_mip, replace_mip, settle
 from .recipes import compile_recipe, recipe
 from .repair import repair
 from .sequence import arrange
@@ -147,11 +147,12 @@ def browse(
 
 
 def audit(source: str, profile: str = "jk", search: str = "") -> dict:
-    """Check all MATs in one archive or one directory without writing any files."""
+    """Check all MATs in one archive or one directory without writing any files. For openjk, fork and jkzone, grows_with_distance names large pictures whose smaller levels are drawn too large."""
 
     def run(items, reader):
         counts = {}
         issues = []
+        growing = []
         count = 0
         unchanged = 0
         for name in items:
@@ -164,7 +165,10 @@ def audit(source: str, profile: str = "jk", search: str = "") -> dict:
             try:
                 data = reader(name)
                 mat = codec.read_mat(data)
-                errors = check(mat, profile)["errors"]
+                verdict = check(mat, profile)
+                errors = verdict["errors"]
+                if verdict.get("grows_with_distance"):
+                    growing.append(name)
                 if mat.to_bytes() != data:
                     errors.append("Round trip changed bytes")
                 else:
@@ -174,7 +178,7 @@ def audit(source: str, profile: str = "jk", search: str = "") -> dict:
                 errors = [str(exc)]
             if errors:
                 issues.append({"name": name, "errors": errors})
-        return {
+        report = {
             "profile": profile,
             "total": count,
             "passed": count - len(issues),
@@ -183,6 +187,9 @@ def audit(source: str, profile: str = "jk", search: str = "") -> dict:
             "issues": issues,
             "ok": count > 0 and not issues,
         }
+        if PROFILES[profile].large:
+            report["grows_with_distance"] = growing
+        return report
 
     profile = profile_name(profile)
     if Path(source).is_dir():
@@ -359,7 +366,7 @@ def convert(
     diffusion: bool = False,
     black: bool = False,
 ) -> dict:
-    """Bake images or MATs in order into one material. Zero mips selects the profile limit. Dry run computes without writing."""
+    """Bake images or MATs in order into one material. Zero mips selects the profile limit, or one level over 256 px for openjk, fork and jkzone. Dry run computes without writing."""
     if not output.lower().endswith(".mat"):
         raise ValueError("Choose a .mat destination.")
     opt = Options(
@@ -570,13 +577,15 @@ def _workspace(raw, dest, palette):
     return info
 
 
-def rebuild(source: str, output: str) -> dict:
-    """Reassemble an unpacked folder, updating only touched PNG or BMP levels, retaining original metadata and shared bindings."""
-    data, changes = _rebuild_data(source)
+def rebuild(
+    source: str, output: str, redraw: bool = False, palette: str | None = None
+) -> dict:
+    """Reassemble an unpacked folder, updating only touched PNG or BMP levels, retaining original metadata and shared bindings. Reports outdated_mips below a repainted level. Use redraw to reduce them from it. A CMP keeps redrawn indices from glowing."""
+    data, changes = _rebuild_data(source, redraw, palette_for(palette))
     return save_bytes(output, data) | changes
 
 
-def _rebuild_data(source):
+def _rebuild_data(source, redraw=False, lit=None, title=""):
     root = Path(source)
     manifest = json.loads((root / "prism.json").read_text("utf-8"))
     raw = archives.read_bytes(root / "original.mat")
@@ -589,8 +598,15 @@ def _rebuild_data(source):
         if digest(rgb) != manifest["palette"] or len(rgb) != 768:
             raise ValueError("Palette differs from manifest.")
         pal = codec.Palette(tuple(struct.iter_unpack("3B", rgb)))
+    # The workspace keeps colors only. The level's own CMP knows which ones glow.
+    if lit and (pal is None or lit.colors == pal.colors):
+        full = lit
+    else:
+        full = pal
     if manifest["schema"] == 2:
-        return bitmap_set.restore(root, manifest, mat, pal)
+        data, changes = bitmap_set.restore(root, manifest, mat, pal)
+        data, notes = settle(mat, data, full, redraw, title)
+        return data, changes | notes
     textures = list(mat.textures)
     changed = []
     records = iter(manifest["levels"])
@@ -608,8 +624,8 @@ def _rebuild_data(source):
             changed.append(name)
         textures[t] = replace(tex, levels=tuple(levels))
     data = replace(mat, textures=tuple(textures)).to_bytes() if changed else raw
-    codec.read_mat(data)
-    return data, {"edited": changed, "byte_exact": raw == data}
+    data, notes = settle(mat, data, full, redraw, title)
+    return data, {"edited": changed, "byte_exact": raw == data} | notes
 
 
 def make_palette(source: str, output: str, glow: int = 0) -> dict:
