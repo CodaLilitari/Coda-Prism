@@ -1,6 +1,7 @@
 """Pictures over 256 px: how many levels are stored, what they are drawn at, and what an edit leaves behind."""
 
 import json
+from contextlib import closing
 from dataclasses import replace
 
 import numpy as np
@@ -354,7 +355,9 @@ def test_library_names_what_is_left_behind(tmp_path, style):
         "mat16s": "wall_Cell0.bmp",
         "mtm": "wall-0-a.bmp",
     }[style]
-    with Image.open(child / base) as im:
+    # Pillow may memory-map indexed BMPs. Release the map as well as the
+    # file handle before overwriting the same fixture on Windows.
+    with closing(Image.open(child / base)) as im:
         table = im.getpalette()
         flat = Image.new(im.mode, im.size, 200 if im.mode in ("L", "P") else (200,) * 3)
     if flat.mode == "P":
