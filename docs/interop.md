@@ -25,7 +25,18 @@ prism handoff 'level.gob::mat/grate.mat' work/grate --target blender --palette '
 
 Choose `red`, `blender` or the default `both`. A native handoff copies the original bytes into `mat/`. `exchange.json` records the target, checksums, per-cel dimensions and every stored mip hash. Indexed and solid-color materials need a CMP unless they have an embedded palette. Use a portable filename up to 63 UTF-8 bytes. Kits accept up to 1,024 cels and 32 million top-level pixels.
 
-Check `adaptation` in the result. If it has a value, Prism has kept the source in `original/` and made an RGBA32 editor copy in `mat/`. This covers solid-color cels, embedded palettes, nonsequential texture bindings, legacy channel layouts and selected formats the consumer cannot represent directly. For example, RED 0.11.0 needs a conversion for 24-bit textures and nonzero transparent indices. The copy expands shared textures and decodes each authored mip independently. Keep the native original for byte preservation and final format decisions.
+Check `adaptation` and `format` in the result. An adapted kit keeps the untouched source in `original/` and writes an editor copy under `mat/`. Solid colors, embedded palettes, unusual channel layouts and keyed preview conversions can require RGBA32. Each authored mip is decoded separately.
+
+### Send a blinking lamp to RED
+
+In RED 0.12.0 the static ray bake accepts opaque animations with one texture per cel, in order. If you reordered frames or used the same texture twice, Prism 0.4.0 can put the packed records in that order for you. Use `red` or `both` with an opaque v50 type 2 RGB565 or indexed MAT, 2–16 textured cels and no extra texture flags. Supply the level CMP for indexed art. Each copy keeps every stored mip, including hand-painted detail. The original stays available with its shared bindings.
+
+~~~text
+prism arrange lamp.mat flash.mat --order 0 1 0 --profile openjedaii
+prism handoff flash.mat lamp-review --target red
+~~~
+
+Check that `format` is still `rgb565` or `indexed` before baking. A material with a color key or an alpha channel still needs separate treatment. An RGBA32 preview can show the artwork, but the ray bake rejects its alpha channel. RED averages the cels in linear light with equal weight. The script chooses which cel to display and when to change the light it casts.
 
 Prism writes a standalone `sith_exchange.py` into the kit. Generating a kit through the CLI or the `prism_handoff` MCP tool never starts another program. Run the Python script from a kit you generated yourself. Use the local paths of verified tools and a fresh background process. Keep exchange folders out of distributed game mods. They contain Python code, receipts and possibly original game files.
 
@@ -39,7 +50,7 @@ A tagged RED review has a short `misc/prism/profile.txt` member. Prism reads exa
 
 CLI, JSON Lines and MCP accept the project names `jkdf2`, `ijim` and `droidworks`. Their canonical profiles are `jk`, `indy` and `droid`. `mots` is unchanged. Use `prism profiles` for formats, limits and aliases. The studio lists each game once.
 
-For JK or MotS targeting [OpenJedaii](https://github.com/CodaLilitari/OpenJedaii), select `fork` in Prism 0.3.1. On the current branch `openjedaii` and RED's `openjkdf2-mots-fixes` profile ID resolve to that same preset. A tagged game review still identifies the source game. Use `droid` for [DroidWorks missions](droidworks.md#droidworks-mission-textures) and `indy` for Infernal Machine materials.
+For JK or MotS targeting [OpenJedaii](https://github.com/CodaLilitari/OpenJedaii), select `openjedaii` in Prism 0.4.0. RED's `openjkdf2-mots-fixes` ID and the older `fork` name select the same preset. A tagged game review still identifies the source game. Use `droid` for [DroidWorks missions](droidworks.md#droidworks-mission-textures) and `indy` for Infernal Machine materials.
 
 ## Check with RED
 

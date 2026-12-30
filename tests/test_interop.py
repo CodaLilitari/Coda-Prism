@@ -68,6 +68,54 @@ class ExchangeTests(unittest.TestCase):
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("differs from the recorded handoff", proc.stderr)
 
+    def test_opaque_lamps_keep_packed_mips_in_red_order(self):
+        frames = [self.image.convert("RGB"), Image.new("RGB", (8, 4), "black")]
+        for fmt in ("rgb565", "indexed"):
+            original = build_mat(frames, fmt, palette=self.palette, mips=3)
+            palette = self.cmp if fmt == "indexed" else None
+            for target, order in (("red", (1, 0)), ("both", (1, 0, 1))):
+                with self.subTest(fmt=fmt, target=target):
+                    cels = tuple(Cel(j, extra=(i, 1, 0)) for i, j in enumerate(order))
+                    raw = replace(original, cels=cels).to_bytes()
+                    self.mat.write_bytes(raw)
+                    kit = self.root / (target + fmt)
+                    result = handoff(self.mat, kit, palette, target)
+                    self.assertEqual(result["format"], fmt)
+                    self.assertTrue(result["adaptation"])
+                    self.assertEqual((kit / "original/panel.mat").read_bytes(), raw)
+                    self.assertEqual(self.mat.read_bytes(), raw)
+                    adapted = read_mat(kit / result["material"])
+                    self.assertEqual(adapted.color_info, original.color_info)
+                    self.assertEqual(len(adapted.textures), len(order))
+                    for i, j in enumerate(order):
+                        self.assertEqual(adapted.cels[i].texture, i)
+                        self.assertEqual(adapted.cels[i].extra, cels[i].extra)
+                        self.assertEqual(adapted.textures[i], original.textures[j])
+                    if palette:
+                        self.assertEqual(
+                            (kit / result["palette"]).read_bytes(), palette.read_bytes()
+                        )
+
+    def test_opaque_lamp_path_does_not_strip_alpha_or_flatten_color_cels(self):
+        images = [self.image.convert("RGB"), self.image]
+        indexed = build_mat(images, "indexed", palette=self.palette)
+        for variant, mat in (
+            ("keyed", replace(indexed, cels=(Cel(1), Cel(0)))),
+            ("mixed", replace(indexed, cels=(Cel(0), Cel(color=80)))),
+            ("alpha", replace(build_mat(images, "rgba1555"), cels=(Cel(1), Cel(0)))),
+        ):
+            with self.subTest(variant=variant):
+                self.mat.write_bytes(mat.to_bytes())
+                kit = self.root / variant
+                report = handoff(self.mat, kit, self.cmp, target="red")
+                self.assertEqual(report["format"], "rgba32")
+                result = read_mat(kit / report["material"])
+                for i in range(2):
+                    self.assertEqual(
+                        result.image(i).tobytes(),
+                        mat.image(i, palette=self.palette).tobytes(),
+                    )
+
     def test_keyed_shared_cels_preserve_every_mip(self):
         mat = build_mat([self.image], "indexed", palette=self.palette, key=7, mips=4)
         mat = replace(mat, cels=(Cel(0), Cel(0)))

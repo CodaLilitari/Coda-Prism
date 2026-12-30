@@ -264,6 +264,29 @@ def _adaptation(mat, target):
     return None
 
 
+def _ordered_lamp(mat):
+    """Only the bindings need adapting. Adding an alpha channel prevents a RED ray bake."""
+    if (
+        mat.version != 50
+        or mat.kind != 2
+        or not 2 <= len(mat.cels) <= 16
+        or mat.format not in ("indexed", "rgb565")
+        or mat.color_info[11]
+        or any(c.texture is None for c in mat.cels)
+        or any(t.transparent or t.extra_flags for t in mat.textures)
+    ):
+        return None
+    # Preserve every packed level and the cel metadata. The original keeps
+    # any unused textures and opaque trailer tied to the old record order.
+    ordered = replace(
+        mat,
+        cels=tuple(replace(c, texture=i) for i, c in enumerate(mat.cels)),
+        textures=tuple(mat.textures[c.texture] for c in mat.cels),
+        tail=b"",
+    )
+    return ordered if _adaptation(ordered, "red") is None else None
+
+
 def _editor_copy(mat, palette):
     """Flatten the cel map into RGBA without resampling authored mip levels."""
     from .codec import build_mat
@@ -332,7 +355,14 @@ def handoff(
         )
 
     reason = _adaptation(mat, target)
-    editor = _editor_copy(mat, colors) if reason else mat
+    editor = mat
+    if reason:
+        ordered = _ordered_lamp(mat) if target in ("red", "both") else None
+        if ordered is None:
+            editor = _editor_copy(mat, colors)
+        else:
+            editor = ordered
+            reason = "Packed opaque textures placed in cel order for RED ray lighting"
     editor_bytes = editor.to_bytes() if reason else raw
     cmp_name = "misc/palette.cmp" if cmp_raw is not None else None
     manifest = {
