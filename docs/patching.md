@@ -68,7 +68,7 @@ prism audit trial.cnd --profile indy
 
 ## Test a Canyonlands material in OpenJedaii
 
-Prism on main prepares [arguments for OpenJedaii MCP 1.7 and later](https://github.com/CodaLilitari/OpenJedaii/blob/main/docs/OPENJKDF2_MCP.md#test-a-rebuilt-canyonlands-level)
+Prism 0.4.0 prepares [arguments for OpenJedaii MCP 1.7 and later](https://github.com/CodaLilitari/OpenJedaii/blob/main/docs/OPENJKDF2_MCP.md#test-a-rebuilt-canyonlands-level)
 for all 17 campaign levels. Canyonlands also works with the 1.6 opening
 test. Prism 0.3.1 users can take `sha256` from a completed `patch-library`
 write and supply it as `level_sha256` manually.

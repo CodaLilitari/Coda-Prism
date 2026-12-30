@@ -5,7 +5,7 @@ description: Use Coda Prism for Sith MAT and CMP work, DroidWorks COLOR masks, I
 
 # Coda Prism
 
-Use the local `prism_*` MCP tools when present, or the bundled `prism` CLI. In a versioned Windows installation try `$p = "$env:LOCALAPPDATA\Coda\Prism\v0.3.1\prism.exe"`. A source install also supports `python -m prism`. Verify the selected build with `--version` and `profiles`. CLI names use hyphens, MCP and `--json-control` use underscores. Run `prism <operation> -h` for the installed argument order.
+Use the local `prism_*` MCP tools when present, or the bundled `prism` CLI. In a versioned Windows installation try `$p = "$env:LOCALAPPDATA\Coda\Prism\v0.4.0\prism.exe"`. A source install also supports `python -m prism`. Verify the selected build with `--version` and `profiles`. CLI names use hyphens, MCP and `--json-control` use underscores. Run `prism <operation> -h` for the installed argument order.
 
 ## Resolve the material
 
@@ -32,4 +32,6 @@ Use the local `prism_*` MCP tools when present, or the bundled `prism` CLI. In a
 - `ramp SECTOR.cmp 134 --master LEVEL.cmp --background 32` traces the tables. `light-audit SOURCE LEVEL.cmp` separates fills from texels. For a single destination try `remap SOURCE OLD.cmp NEW.cmp COPY.mat --dry-run`. For several scenes use `fit-palettes SOURCE OLD.cmp NEW_FOLDER A.cmp B.cmp --dry-run`. Check the per-scene errors before accepting an index change. Use `--fullbright exclude` on a new indexed bake to avoid constant-light specks.
 - Build `overrides` against the original MAT, exact path, cel and CMP. Pick `fork` for OpenJedaii JK/MotS PBR extensions, `openjk` for upstream or `jkgfxmod` for the original compiler. Use `fork` on 0.3.1. Newer source accepts `openjedaii` and `openjkdf2-mots-fixes` for that same loader. Use `jkgm-coverage PACK BASE --path mat/wall.mat --palettes A.cmp B.cmp` to compare scene bindings. A path fallback can conceal a wrong signature. Check `jkgm-audit` before attributing a failed match to the renderer.
 - Tristamus's MotS game importer retains a restricted `saber19` flash set. For a normal Zone mod use `zone` for existing MATs or `zone-bake` to flatten a pack. Review lost channels and keep reports outside the mod. A package fingerprint alone cannot prove transfer or rendering.
+- For OpenJedaii JK or MotS use `openjedaii` (also `openjkdf2-mots-fixes`, reported as `fork`). Automatic mip counts store one level over 256 px. On older engines check `grows_with_distance` when keeping an explicit chain.
+- For a RED 0.12.0 ray bake, hand off an opaque v50 type 2 animation with 2 to 16 textured cels, no extra texture flags and a level CMP for indexed art. Check `format` stays `indexed` or `rgb565` after reordering. An RGBA32 preview is unsuitable for an opaque bake.
 - Use `handoff SOURCE NEW_FOLDER --palette LEVEL.cmp` for RED or Blender-Sith. Check `adaptation` and `original/`. The exchange script travels with the kit. Distinguish byte checks, consumer readback, and observed gameplay. Keep user game assets, private paths and captures local unless sharing them is requested.

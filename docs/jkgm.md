@@ -6,7 +6,7 @@ A replacement leaves the original MAT and its texture scale in the game. The ren
 
 ## Match the loader
 
-Select `fork` for [OpenJedaii](https://github.com/CodaLilitari/OpenJedaii) in Prism 0.3.1. Current source also accepts `openjedaii` and `openjkdf2-mots-fixes` for JKGM commands. Reports use `fork` and coverage counts that loader once, even if you request several spellings. Use `openjk` for upstream. The DroidWorks and Indy profiles are separate game formats.
+Select `openjedaii` for [OpenJedaii](https://github.com/CodaLilitari/OpenJedaii) in Prism 0.4.0. JKGM commands also accept `fork` and `openjkdf2-mots-fixes`. Reports use `fork` and coverage counts that loader once, even if you request several spellings. Use `openjk` for upstream. The DroidWorks and Indy profiles are separate game formats.
 
 | `--target` | Lookup Prism models | Authoring choices |
 | --- | --- | --- |

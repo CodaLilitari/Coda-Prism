@@ -6,19 +6,19 @@
 
 [GitHub](https://github.com/CodaLilitari/Coda-Prism) · [Public GitLab source mirror](https://gitlab.com/codalilitari/Coda-Prism) · [RED](https://github.com/CodaLilitari/RED) · [OpenJedaii](https://github.com/CodaLilitari/OpenJedaii)
 
-## Get 0.3.1
+## Get 0.4.0
 
-Version 0.3.1 for Windows and Linux recognizes the game in [RED's material reviews](docs/interop.md#check-with-red). Open either half of a [DroidWorks paint pair](docs/droidworks.md#review-a-part-from-red) to edit it with the two palettes supplied by RED.
+Choose **OpenJedaii** for JK or MotS to [keep large textures the same size at a distance](docs/codec.md#pictures-over-256-px). Reorder or repeat frames in an opaque lamp and [send it to RED for a ray bake](docs/interop.md#send-a-blinking-lamp-to-red) without adding an alpha channel. The [RED review](docs/interop.md#check-with-red) still brings along the game, palette and any DroidWorks paint mask.
 
 Download one portable archive and extract the entire `CodaPrism` directory. The studio includes original sample materials and works offline without a game installation or system Python.
 
 | Platform | x64 | ARM64 | Studio and command line |
 | --- | --- | --- | --- |
-| Windows | [ZIP](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.1/Coda-Prism-0.3.1-windows-x64.zip) | [ZIP](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.1/Coda-Prism-0.3.1-windows-arm64.zip) | `Coda Prism.exe` and `prism.exe` |
-| Linux | [tar.gz](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.1/Coda-Prism-0.3.1-linux-x64.tar.gz) | [tar.gz](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.1/Coda-Prism-0.3.1-linux-arm64.tar.gz) | `./Coda Prism` and `./prism` |
-| macOS | [Intel 0.3.0](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.3.0/Coda-Prism-0.3.0-macos-x64.tar.gz) | [0.2.0 only](https://github.com/CodaLilitari/Coda-Prism/releases/tag/v0.2.0) | `Coda Prism.app` and `./prism` |
+| Windows | [ZIP](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.4.0/Coda-Prism-0.4.0-windows-x64.zip) | [ZIP](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.4.0/Coda-Prism-0.4.0-windows-arm64.zip) | `Coda Prism.exe` and `prism.exe` |
+| Linux | [tar.gz](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.4.0/Coda-Prism-0.4.0-linux-x64.tar.gz) | [tar.gz](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.4.0/Coda-Prism-0.4.0-linux-arm64.tar.gz) | `./Coda Prism` and `./prism` |
+| macOS | [tar.gz](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.4.0/Coda-Prism-0.4.0-macos-x64.tar.gz) | [tar.gz](https://github.com/CodaLilitari/Coda-Prism/releases/download/v0.4.0/Coda-Prism-0.4.0-macos-arm64.tar.gz) | `Coda Prism.app` and `./prism` |
 
-[Release notes and checksums](https://github.com/CodaLilitari/Coda-Prism/releases/tag/v0.3.1) · [System requirements, signed updates and rollback](docs/updates.md) · [Build from source](docs/build.md)
+[Release notes and checksums](https://github.com/CodaLilitari/Coda-Prism/releases/tag/v0.4.0) · [System requirements, signed updates and rollback](docs/updates.md) · [Build from source](docs/build.md)
 
 Windows binaries are unsigned. The Mac app has an ad hoc signature and has not been notarized. **Automatic updates are off by default.** Click the version badge to choose notifications or automatic staging on a future launch. Project data stays local.
 
@@ -39,9 +39,9 @@ Windows binaries are unsigned. The Mac app has an ad hoc signature and has not b
 
 ## Choose a target
 
-From RED, [open a review GOB](docs/interop.md#start-with-reds-material-picker) to inspect the material and its palette. Use `jkdf2`, `ijim` or `droidworks` as aliases for `jk`, `indy` or `droid`. For a mission texture, follow the [DroidWorks test from RED to OpenJedaii](docs/droidworks.md#droidworks-mission-textures). On main, [test a saved CND](docs/patching.md#test-a-canyonlands-material-in-openjedaii) with [OpenJedaii](https://github.com/CodaLilitari/OpenJedaii/blob/main/docs/INDY.md). Prism prepares the level and digest for all 17 missions on MCP 1.7 or later. On MCP 1.9, [reopen a save with the same CND](docs/patching.md#return-to-an-edited-mission) to check the replacement in play. Canyonlands still works with MCP 1.6.
+From RED, [open a review GOB](docs/interop.md#start-with-reds-material-picker) to inspect the material and its palette. Use `jkdf2`, `ijim` or `droidworks` as aliases for `jk`, `indy` or `droid`. For a mission texture, follow the [DroidWorks test from RED to OpenJedaii](docs/droidworks.md#droidworks-mission-textures). [Test a saved CND](docs/patching.md#test-a-canyonlands-material-in-openjedaii) with [OpenJedaii](https://github.com/CodaLilitari/OpenJedaii/blob/main/docs/INDY.md). Prism prepares the level and digest for all 17 missions on MCP 1.7 or later. On MCP 1.9, [reopen a save with the same CND](docs/patching.md#return-to-an-edited-mission) to check the replacement in play. Canyonlands still works with MCP 1.6.
 
-On the current branch, `openjedaii` and `openjkdf2-mots-fixes` both select `fork` for JK and MotS. CLI, JSON and MCP reports retain the `fork` identifier. Use `fork` in 0.3.1.
+`openjedaii` and `openjkdf2-mots-fixes` both select `fork` for JK and MotS. CLI, JSON and MCP reports retain the `fork` identifier. Older scripts using `fork` still work.
 
 These are authoring presets. Inspectors can read files outside them. A passing preflight covers file rules. See [measured compatibility](docs/verification.md) for the separate runtime and source-data checks.
 
